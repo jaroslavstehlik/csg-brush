@@ -177,6 +177,33 @@ for mat in bpy.data.materials:
         }
 
         [Test]
+        public void TrianglesOfNoAreaAreLeftOut()
+        {
+            var blender = Blender();
+            var group = new GameObject("Level").AddComponent<BrushGroup>();
+            BrushApi.Create(BrushShape.Box, new Vector3(0f, -0.5f, 0f), new Vector3(8f, 1f, 6f), Quaternion.identity, group.transform, "Floor");
+            BrushApi.ForceUpdate();
+            var mesh = BrushCsg.MeshObject(group, false).GetComponent<MeshFilter>().sharedMesh;
+            var tris = new System.Collections.Generic.List<int>(mesh.GetTriangles(0));
+            int real = tris.Count / 3;
+            tris.AddRange(new[] { tris[0], tris[0], tris[1] }); // a corner twice, as the lightmap unwrap can leave a collapsed sliver
+            tris.AddRange(new[] { tris[3], tris[4], tris[5] }); // the same three corners again
+            mesh.SetTriangles(tris, 0);
+
+            var path = Path.Combine(m_Folder, "degenerate.blend");
+            Assert.IsNull(BlenderExport.Save(group, path), "saved: Blender 5 crashed on such faces");
+            var script = Path.Combine(m_Folder, "inspect.py");
+            File.WriteAllText(script, Inspect);
+            var info = new ProcessStartInfo(blender, "--background --factory-startup \"" + path + "\" --python \"" + script + "\"") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true };
+            string output;
+            using (var p = Process.Start(info)) { output = p.StandardOutput.ReadToEnd(); p.WaitForExit(120000); }
+            string line = null;
+            foreach (var l in output.Split('\n')) if (l.StartsWith("INSPECT ")) line = l;
+            Assert.IsNotNull(line, "Blender read the file:\n" + output);
+            Assert.AreEqual(real, int.Parse(line.Split(' ')[2]), "only the real triangles");
+        }
+
+        [Test]
         public void AMissingBlenderSaysSo()
         {
             var keep = BrushSettings.instance.blenderPath;

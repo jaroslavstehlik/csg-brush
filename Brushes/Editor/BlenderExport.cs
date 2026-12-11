@@ -231,7 +231,7 @@ namespace CsgBrush.Editor
                     obj.normals[i * 3] = q.x; obj.normals[i * 3 + 1] = q.z; obj.normals[i * 3 + 2] = q.y;
                 }
                 obj.uv0 = Flatten(mesh, 0); obj.uv1 = Flatten(mesh, 1);
-                var tris = new List<int>(); var faceMaterial = new List<int>(); var slots = new List<int>();
+                var tris = new List<int>(); var faceMaterial = new List<int>(); var slots = new List<int>(); var faces = new HashSet<(int, int, int)>();
                 for (int s = 0; s < mesh.subMeshCount; s++)
                 {
                     var mat = s < mats.Length ? mats[s] : null;
@@ -241,13 +241,29 @@ namespace CsgBrush.Editor
                     var st = mesh.GetTriangles(s);
                     // each triangle reversed: Unity and Blender both take a face's front from cross(b - a, c - a), and swapping
                     // two axes mirrors that, so the order that faced out in Unity faces in after the swap
-                    for (int k = 0; k + 2 < st.Length; k += 3) { tris.Add(st[k]); tris.Add(st[k + 2]); tris.Add(st[k + 1]); }
-                    for (int k = 0; k < st.Length / 3; k++) faceMaterial.Add(slot);
+                    for (int k = 0; k + 2 < st.Length; k += 3)
+                    {
+                        int a = st[k], b = st[k + 1], c = st[k + 2];
+                        // no face of no area: a triangle with a corner twice (the lightmap unwrap welds vertices, and a sliver
+                        // can collapse), or the same three corners as one already written. Blender 5 crashes on them when it
+                        // sets custom normals
+                        if (a == b || b == c || a == c || !faces.Add(Sorted(a, b, c))) continue;
+                        tris.Add(a); tris.Add(c); tris.Add(b);
+                        faceMaterial.Add(slot);
+                    }
                 }
                 obj.triangles = tris.ToArray(); obj.faceMaterial = faceMaterial.ToArray(); obj.materials = slots.ToArray();
                 data.objects.Add(obj);
             }
             return data;
+        }
+
+        static (int, int, int) Sorted(int a, int b, int c)
+        {
+            if (a > b) (a, b) = (b, a);
+            if (b > c) (b, c) = (c, b);
+            if (a > b) (a, b) = (b, a);
+            return (a, b, c);
         }
 
         static float[] Flatten(Mesh mesh, int channel)

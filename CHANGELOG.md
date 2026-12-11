@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fixed: Save to Blender crashed Blender 5.x (EXCEPTION_ACCESS_VIOLATION while setting custom normals) for groups
+  with lightmap UVs: the lightmap unwrap welds vertices, leaving collapsed triangles with a corner twice, which Blender
+  5's custom normals do not survive. Triangles of no area (a corner twice, or the same three corners again) are left out.
 - New objects' layer: while a Create tool is active (brushes, Floor Plan, Spline), the Brushes overlay has a Layer
   field; new brushes, floor plans and splines get that layer (their pieces with it). Default when Unity starts, then the
   last one picked for the session. Doors and windows keep taking the layer of what they cut.
