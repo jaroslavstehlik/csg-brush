@@ -137,11 +137,16 @@ namespace CsgBrush.Editor
         public ShapeEditSelection shapeEditSelection { get => (ShapeEditSelection)m_ShapeEditSelection.Get((int)defaultShapeEditSelection); set => m_ShapeEditSelection.Set((int)value); }
         /// <summary>Extrude distance (units): the project's default, or the Extrude panel's this session.</summary>
         public float extrudeDistance { get => m_ExtrudeDistance.Get(defaultExtrudeDistance); set => m_ExtrudeDistance.Set(value); }
+        /// <summary>
+        /// The Unity layer new brushes, floor plans and splines get (the Brushes overlay's Layer while a Create tool is active):
+        /// Default when Unity starts, then what was last picked, for the rest of the session.
+        /// </summary>
+        public int newLayer { get => m_NewLayer.Get(0); set => m_NewLayer.Set(value); }
         /// <summary>Extrude each face on its own: the project's default, or the Extrude panel's this session.</summary>
         public bool extrudeIndividual { get => m_ExtrudeIndividual.Get(defaultExtrudeIndividual); set => m_ExtrudeIndividual.Set(value); }
 
         [NonSerialized] readonly SessionValue m_ShowCuts = new SessionValue("showCuts"), m_ShowDimensions = new SessionValue("showDimensions"), m_ShapeHandles = new SessionValue("shapeHandles"),
-            m_ShapeEditSelection = new SessionValue("shapeEditSelection"), m_ExtrudeDistance = new SessionValue("extrudeDistance"), m_ExtrudeIndividual = new SessionValue("extrudeIndividual");
+            m_ShapeEditSelection = new SessionValue("shapeEditSelection"), m_ExtrudeDistance = new SessionValue("extrudeDistance"), m_ExtrudeIndividual = new SessionValue("extrudeIndividual"), m_NewLayer = new SessionValue("newLayer");
 
         /// <summary>A value kept for the editor session (SessionState), read once and then from memory: the tools read some every frame.</summary>
         sealed class SessionValue

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- New objects' layer: while a Create tool is active (brushes, Floor Plan, Spline), the Brushes overlay has a Layer
+  field; new brushes, floor plans and splines get that layer (their pieces with it). Default when Unity starts, then the
+  last one picked for the session. Doors and windows keep taking the layer of what they cut.
+
 ## 0.7.0 (2026-11-27)
 
 - Floor Plan and Spline Inspector: Edit and Draw are one control, only one on at a time. The Brushes overlay's Edit

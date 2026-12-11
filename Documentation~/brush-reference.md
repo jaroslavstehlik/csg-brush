@@ -9,7 +9,7 @@ This page describes brushes in detail. For floor plans, doors and windows, wall 
 To draw a brush in the Scene view:
 
 1. In the Scene view toolbar, open the **Create** tool dropdown and select a shape.
-2. Optional: In the **Brushes** overlay, set what the new brush gets, such as its operation, modules, number of sides, step height, or **Hollow**.
+2. Optional: In the **Brushes** overlay, set what the new brush gets, such as its layer, operation, modules, number of sides, step height, or **Hollow**.
 3. Press on a surface, a brush face, or the ground, and drag out the base.
 4. Release, then move the pointer to set the height.
 5. Click to create the brush.
@@ -30,7 +30,7 @@ Some shapes are drawn differently:
 | **Door**, **Window** | Click once. See [Doors and windows](doors-and-windows.md). |
 | **Floor Plan** | Click the corners of the walls. See [Floor plans](floor-plans.md). |
 
-A new brush starts with the settings shown in the **Brushes** overlay while the Create tool is active. They start from the project's defaults in **Project Settings** > **Brushes** > **New brush defaults**. What you change in the overlay holds while you draw that shape; when you pick another shape or leave the Create tool, the overlay goes back to the defaults, so a **Hollow** or **Subtract** you picked once doesn't follow every later brush. To change what every new brush starts with, change the defaults. After you create a brush, change its settings on the brush itself. Its static flags come from **Project Settings** > **Brushes** > **New brush static flags**.
+A new brush starts with the settings shown in the **Brushes** overlay while the Create tool is active. Its **Layer** works for floor plans and splines too: they get the layer shown in the overlay while their Create tool is active. The layer stays as you last picked it until you restart Unity; brushes on a layer are combined only with that layer's brushes. They start from the project's defaults in **Project Settings** > **Brushes** > **New brush defaults**. What you change in the overlay holds while you draw that shape; when you pick another shape or leave the Create tool, the overlay goes back to the defaults, so a **Hollow** or **Subtract** you picked once doesn't follow every later brush. To change what every new brush starts with, change the defaults. After you create a brush, change its settings on the brush itself. Its static flags come from **Project Settings** > **Brushes** > **New brush static flags**.
 
 You can also create a brush in these ways:
 

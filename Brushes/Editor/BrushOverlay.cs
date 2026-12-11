@@ -1,4 +1,5 @@
 using UnityEditor;
+using UnityEditor.EditorTools;
 using UnityEditor.Overlays;
 using UnityEditor.ShortcutManagement;
 using UnityEngine;
@@ -113,6 +114,11 @@ namespace CsgBrush.Editor
             EditorGUILayout.EndHorizontal();
 
             if (BrushCreateTool.Active != null) DrawNewBrush(s, BrushCreateTool.Active);
+            else if (ToolManager.activeToolType == typeof(CreateFloorPlanTool) || ToolManager.activeToolType == typeof(CreateSplineTool))
+            {
+                EditorGUILayout.LabelField(ToolManager.activeToolType == typeof(CreateSplineTool) ? "New spline" : "New floor plan", EditorStyles.boldLabel);
+                NewLayerField(s);
+            }
 
             // edit mode: one row, Edit brush toggle then Vertex / Edge / Face
             EditorGUILayout.BeginHorizontal();
@@ -185,6 +191,13 @@ namespace CsgBrush.Editor
         }
 
         /// <summary>What the next brush of the active Create tool gets: operation, surface and the shape's parameters (Project Settings > Brushes holds them).</summary>
+        /// <summary>The layer new brushes, floor plans and splines get; kept until Unity restarts.</summary>
+        static void NewLayerField(BrushSettings s)
+        {
+            int layer = EditorGUILayout.LayerField(new GUIContent("Layer", "The layer the new object gets. Brushes on a layer are combined only with that layer's brushes."), s.newLayer);
+            if (layer != s.newLayer) s.newLayer = layer;
+        }
+
         static void DrawNewBrush(BrushSettings s, BrushCreateTool tool)
         {
             var shape = tool.Shape;
@@ -193,6 +206,7 @@ namespace CsgBrush.Editor
             EditorGUI.BeginChangeCheck();
             if (!BrushCreateTool.IsOpening(shape)) // a door or window is always a cut
             {
+                NewLayerField(s);
                 s.Working.newOperation = (BrushOperation)EditorGUILayout.EnumPopup(new GUIContent("Operation", "Add fills space, Subtract carves the brushes above it"), s.Working.newOperation);
                 s.Working.newGridSnap = (GridSnap)EditorGUILayout.EnumPopup(new GUIContent("Grid snap", "What goes onto the grid: the outermost vertices, or the pivot"), s.Working.newGridSnap);
             }

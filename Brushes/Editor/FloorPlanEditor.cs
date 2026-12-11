@@ -439,7 +439,7 @@ namespace CsgBrush.Editor
         /// <summary>A new plan at a position, selected, drawing; with <paramref name="firstPoint"/> its first point is there.</summary>
         public static FloorPlan Create(Vector3 position, Transform parent, bool firstPoint)
         {
-            var go = new GameObject("Floor Plan");
+            var go = new GameObject("Floor Plan") { layer = BrushSettings.instance.newLayer }; // the layer picked in the Brushes overlay; its walls take it
             GameObjectUtility.SetStaticEditorFlags(go, BrushSettings.instance.defaultModelStaticFlags); // its walls take the plan's flags
             Undo.RegisterCreatedObjectUndo(go, "Create floor plan");
             if (parent != null) Undo.SetTransformParent(go.transform, parent, "Create floor plan");

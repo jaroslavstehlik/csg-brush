@@ -258,7 +258,7 @@ namespace CsgBrush.Editor
         /// <summary>A new spline at a position, selected, drawing; with <paramref name="firstPoint"/> its first point is there.</summary>
         public static Spline Create(Vector3 position, Transform parent, bool firstPoint)
         {
-            var go = new GameObject("Spline");
+            var go = new GameObject("Spline") { layer = BrushSettings.instance.newLayer }; // the layer picked in the Brushes overlay; its pieces take it
             GameObjectUtility.SetStaticEditorFlags(go, BrushSettings.instance.defaultModelStaticFlags); // its pieces take the spline's flags
             Undo.RegisterCreatedObjectUndo(go, "Create spline");
             if (parent != null) Undo.SetTransformParent(go.transform, parent, "Create spline");

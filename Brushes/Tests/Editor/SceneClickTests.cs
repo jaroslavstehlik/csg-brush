@@ -44,6 +44,7 @@ namespace CsgBrush.Tests
             GUIUtility.hotControl = 0;
             Tools.current = Tool.Move;
             Selection.activeGameObject = null;
+            BrushSettings.instance.newLayer = 0;
         }
 
         void Observe(SceneView view)
@@ -100,6 +101,17 @@ namespace CsgBrush.Tests
         }
 
         [Test]
+        public void ANewBrushGetsTheLayerPickedInTheOverlay()
+        {
+            const int Water = 4; // one of Unity's built-in layers
+            BrushSettings.instance.newLayer = Water;
+            int before = Brushes;
+            DrawBox(new Vector3(-5f, 9f, -1f));
+            Assert.AreEqual(before + 1, Brushes);
+            Assert.AreEqual(Water, Selection.activeGameObject.layer, "the new box is on the picked layer");
+        }
+
+        [Test]
         public void AClickOnTheLevelSelectsTheBrushUnderThePointer()
         {
             Tools.current = Tool.Move;
@@ -127,6 +139,7 @@ namespace CsgBrush.Tests
         [Test]
         public void DrawingAFloorPlanOrASplineOnABrushStartsItThere([Values(false, true)] bool spline)
         {
+            BrushSettings.instance.newLayer = 4; // Water
             if (spline) ToolManager.SetActiveTool<CreateSplineTool>(); else ToolManager.SetActiveTool<CreateFloorPlanTool>();
             m_View.SendEvent(new Event { type = EventType.Repaint });
             var at = Gui(new Vector3(-6f, 0f, -2f)); // on the floor brush
@@ -134,6 +147,7 @@ namespace CsgBrush.Tests
             Click(at);
             var selected = Selection.activeGameObject;
             Assert.IsNotNull(selected, "something is selected");
+            Assert.AreEqual(4, selected.layer, "on the layer picked in the overlay");
             Assert.IsTrue(spline ? selected.GetComponent<Spline>() != null : selected.GetComponent<FloorPlan>() != null, "the new " + (spline ? "spline" : "floor plan") + ", not the floor under it (" + selected.name + ")");
         }
 

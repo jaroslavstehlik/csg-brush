@@ -529,6 +529,7 @@ namespace CsgBrush.Editor
             brush.counterClockwise = p.stairs.counterClockwise; brush.slopedFloor = p.stairs.slopedFloor; brush.slopedCeiling = p.stairs.slopedCeiling;
             brush.supportUnderSteps = !p.stairs.open;
             if (brush.SupportsHollow && s.Working.newHollow) { brush.hollow = true; brush.wallThickness = wall; }
+            brush.gameObject.layer = s.newLayer; // the layer picked in the Brushes overlay (its CSG layer: it is combined with that layer's brushes)
             if (Operation != BrushOperation.Add) BrushApi.SetOperation(brush, Operation);
             BrushSync.Ensure(brush);
             if (wallPlan != null) WallAnchors.Attach(brush.gameObject, wallPlan, true); // as drawn: its height out of the wall
