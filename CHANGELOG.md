@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.8.0 (2026-12-25)
 
 - Stairs meet the floors they join: Snap to floors (Brush Inspector, on by default) ends linear, curved and spiral
   stairs exactly at the floor under them and the floor above, whatever the grid, and the steps share the height. They
