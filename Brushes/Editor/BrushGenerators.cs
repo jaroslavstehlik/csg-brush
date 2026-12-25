@@ -95,6 +95,7 @@ namespace CsgBrush.Editor
             for (int i = container.childCount - 1; i >= 0; i--)
             {
                 var child = container.GetChild(i);
+                if (child.name == SplineRepeat.ContainerName) continue; // a spline's repeated objects
                 if (!child.TryGetComponent<Brush>(out var b) || !keep.Contains(b)) Object.DestroyImmediate(child.gameObject);
             }
             g.generated = made;
@@ -163,11 +164,21 @@ namespace CsgBrush.Editor
         public static Transform Container(BrushGenerator g, bool create)
         {
             var t = g.transform.Find(BrushGenerator.ContainerName);
-            if (t != null || !create) return t;
+            return t != null || !create ? t : NewContainer(g.gameObject);
+        }
+
+        static Transform NewContainer(GameObject owner)
+        {
             var go = new GameObject(BrushGenerator.ContainerName);
-            go.transform.SetParent(g.transform, false);
+            go.transform.SetParent(owner.transform, false);
             return go.transform;
         }
+
+        /// <summary>
+        /// Call on a new generator object before <c>Undo.RegisterCreatedObjectUndo</c>: it gets its container now. With the GPU
+        /// Resident Drawer on, Unity 6 crashes on the redo of an object that got a direct child after that call; deeper ones are safe.
+        /// </summary>
+        internal static void PrepareForUndo(GameObject owner) => NewContainer(owner).gameObject.hideFlags = HideFlags.HideInHierarchy | HideFlags.NotEditable;
 
         /// <summary>Hide the generated brushes (Show generated objects reveals them, read-only).</summary>
         public static void ApplyVisibility(BrushGenerator g)

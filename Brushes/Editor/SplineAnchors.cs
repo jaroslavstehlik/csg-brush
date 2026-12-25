@@ -223,10 +223,13 @@ namespace CsgBrush.Editor
             foreach (var rep in spline.GetComponents<SplineRepeat>())
             {
                 if (!rep.isActiveAndEnabled) continue;
-                if (rep.container == null || rep.container.parent != spline.transform)
+                // under the spline's own container, not the spline: an object that gets a child Undo doesn't know can crash Unity
+                // on a redo (see BrushGenerators.PrepareForUndo); rows made before that are left where they are
+                var holder = BrushGenerators.Container(spline, true);
+                if (rep.container == null || rep.container.parent != holder && rep.container.parent != spline.transform)
                 {
                     var go = new GameObject(SplineRepeat.ContainerName);
-                    go.transform.SetParent(spline.transform, false);
+                    go.transform.SetParent(holder, false);
                     rep.container = go.transform; rep.builtKey = 0;
                 }
                 var flags = BrushSettings.instance.showGenerated ? HideFlags.NotEditable : HideFlags.HideInHierarchy | HideFlags.NotEditable;

@@ -56,16 +56,45 @@ namespace CsgBrush.Editor
         public static Vector3 SnapBrushSize(Brush brush, Vector3 size, float grid) => brush.IsOpening ? size : SnapSize(size, grid);
 
         /// <summary>
+        /// The size with only the axes that differ from <paramref name="before"/> snapped: a brush drawn on a finer grid keeps
+        /// its thickness when it is moved, turned or made wider on a coarser one.
+        /// </summary>
+        public static Vector3 SnapResized(Brush brush, Vector3 size, Vector3 before, float grid)
+        {
+            var snapped = SnapBrushSize(brush, size, grid);
+            for (int i = 0; i < 3; i++) if (Mathf.Abs(size[i] - before[i]) < kEpsilon) snapped[i] = size[i];
+            return snapped;
+        }
+
+        /// <summary>
         /// A brush's snapped position by its <see cref="Brush.gridSnap"/>: Shape puts the lowest corner of its world bounds (its
         /// outermost vertices) on the grid at any rotation, so axis-aligned faces lie on grid lines as in Hammer or TrenchBroom;
-        /// Pivot puts its pivot on the grid. Curved and spiral stairs snap their axis, which is their pivot.
+        /// Pivot puts its pivot on the grid. Curved and spiral stairs snap their axis, which is their pivot. A floor or
+        /// another brush's top nearer than the grid line holds the bottom (<see cref="Brush.snapToFloors"/>).
         /// </summary>
         public static Vector3 SnapBrushPosition(Brush brush, Vector3 worldPosition, Vector3 size, Quaternion worldRotation, float grid)
         {
             if (grid <= 0f) return worldPosition;
             if (brush.gridSnap == GridSnap.Pivot || brush.HasParametricSize) return Round(worldPosition, grid);
             var min = ShapeMin(brush, size, worldRotation);
-            return Round(worldPosition + min, grid) - min;
+            var corner = worldPosition + min;
+            var snapped = Round(corner, grid);
+            if (FloorSnap.StandsOn(brush, worldPosition, worldRotation, corner.y, Mathf.Abs(snapped.y - corner.y), out float floor)) snapped.y = floor;
+            return snapped - min;
+        }
+
+        /// <summary>
+        /// The snapped position along the world axes the brush was moved or resized along since it was last accepted, the
+        /// position it has along the others: a drag along X never shifts a brush that is off the grid along Z, which Undo,
+        /// recording only what was dragged, could not put back.
+        /// </summary>
+        static Vector3 OnlyMoved(Brush brush, Vector3 position, Vector3 snapped, Vector3 size, Quaternion rotation)
+        {
+            if (!s_Accepted.TryGetValue(brush, out var last)) return snapped;
+            Vector3 now = WorldExtents(size, rotation), before = WorldExtents(last.size, rotation);
+            for (int i = 0; i < 3; i++)
+                if (Mathf.Abs(position[i] - last.position[i]) < kEpsilon && Mathf.Abs(now[i] - before[i]) < kEpsilon) snapped[i] = position[i];
+            return snapped;
         }
 
         /// <summary>The lowest corner of the shape's world bounds relative to its transform, for a size and a rotation.</summary>
@@ -160,7 +189,7 @@ namespace CsgBrush.Editor
             bool floors = FloorSnap.Applies(brush);
             bool snapPosition = ShouldSnapPosition(brush, size, force);
             float height = size.y;
-            size = SnapBrushSize(brush, size, grid);
+            size = force ? SnapBrushSize(brush, size, grid) : SnapResized(brush, size, s_Accepted.TryGetValue(brush, out var last) ? last.size : brush.size, grid);
             if (floors && !snapPosition) size.y = height; // left where it was: it may stand between two floors
             Vector3? fitted = null;
             if (floors && snapPosition)
@@ -180,6 +209,7 @@ namespace CsgBrush.Editor
             if (floors ? snapPosition : snapPosition || ShouldSnapPosition(brush, size, false)) // a rotation alone never moves the brush
             {
                 var position = fitted ?? SnapBrushPosition(brush, t.position, size, rotation, grid);
+                if (!force) position = OnlyMoved(brush, t.position, position, size, rotation);
                 if ((position - t.position).sqrMagnitude > kEpsilon * kEpsilon) { t.position = position; changed = true; }
             }
 
@@ -216,6 +246,7 @@ namespace CsgBrush.Editor
             var desiredScale = CounterScale(t);
             if ((t.localScale - desiredScale).sqrMagnitude > kEpsilon * kEpsilon) { t.localScale = desiredScale; changed = true; }
             var position = Round(t.position, grid);
+            if (!force) position = OnlyMoved(brush, t.position, position, brush.size, rotation);
             if (snapPosition && FloorSnap.Applies(brush))
             {
                 float bottom = position.y, top = bottom + FloorSnap.Rise(brush);
@@ -252,14 +283,16 @@ namespace CsgBrush.Editor
             }
             if (!ShouldSnapPosition(brush, brush.size, force || scaled)) { FinishCustom(brush, t, changed); return changed; } // a rotation alone never moves it
             var position = SnapBrushPosition(brush, t.position, brush.size, rotation, grid);
+            if (!force && !scaled) position = OnlyMoved(brush, t.position, position, brush.size, rotation);
             if ((position - t.position).sqrMagnitude > kEpsilon * kEpsilon) { t.position = position; changed = true; }
             if (valid && brush.gridSnap == GridSnap.Shape && IsAxisAligned(rotation))
             {
                 bool moved = false;
+                var lift = Vector3.up * OffLevel(brush, grid);
                 for (int i = 0; i < poly.vertices.Length; i++)
                 {
                     var world = t.TransformPoint(poly.vertices[i]);
-                    var snapped = Round(world, grid);
+                    var snapped = Round(world - lift, grid) + lift;
                     if ((snapped - world).sqrMagnitude > kEpsilon * kEpsilon) { poly.vertices[i] = t.InverseTransformPoint(snapped); moved = true; }
                 }
                 if (moved)
@@ -271,6 +304,13 @@ namespace CsgBrush.Editor
             }
             FinishCustom(brush, t, changed);
             return changed;
+        }
+
+        /// <summary>How far a brush's bottom is from the grid: not zero when it stands on a floor that is off the grid.</summary>
+        static float OffLevel(Brush brush, float grid)
+        {
+            float bottom = brush.transform.position.y + ShapeMin(brush, brush.size, brush.transform.rotation).y;
+            return bottom - Round(bottom, grid);
         }
 
         static void FinishCustom(Brush brush, Transform t, bool changed)
@@ -347,15 +387,15 @@ namespace CsgBrush.Editor
             bool moved = !known || (T - last.position).sqrMagnitude > kEpsilon * kEpsilon; // a rotation alone is shown in place
             if (brush.HasParametricSize)
             {
-                s_Preview[brush] = (Matrix4x4.TRS(moved ? Round(T, grid) : T, Rs, Vector3.one), Vector3.one);
+                s_Preview[brush] = (Matrix4x4.TRS(moved ? OnlyMoved(brush, T, Round(T, grid), brush.size, Rs) : T, Rs, Vector3.one), Vector3.one);
                 BrushSync.NotifyTransformChanged(brush);
                 t.hasChanged = false;
                 return;
             }
             var scaledSize = Vector3.Scale(brush.size, new Vector3(Mathf.Abs(lossy.x), Mathf.Abs(lossy.y), Mathf.Abs(lossy.z)));
-            var sizeS = SnapBrushSize(brush, scaledSize, grid);
+            var sizeS = SnapResized(brush, scaledSize, known ? last.size : brush.size, grid);
             bool resized = known && (sizeS - last.size).sqrMagnitude > kEpsilon * kEpsilon;
-            var Ts = moved || resized ? SnapBrushPosition(brush, T, sizeS, Rs, grid) : T;
+            var Ts = moved || resized ? OnlyMoved(brush, T, SnapBrushPosition(brush, T, sizeS, Rs, grid), sizeS, Rs) : T;
             var factor = Divide(sizeS, brush.size);
             Ts += Rs * (brush.PivotShiftFor(sizeS) - Vector3.Scale(factor, brush.PivotShift)); // the geometry is scaled about the transform; a distance pivot does not scale with it
             s_Preview[brush] = (Matrix4x4.TRS(Ts, Rs, Vector3.one), factor);
@@ -401,9 +441,10 @@ namespace CsgBrush.Editor
             {
                 // release: snap the transform and rebuild; a drag made through Undo gets the snap in its undo step
                 int group = s_DeferredGroup; s_DeferredGroup = -1;
-                foreach (var brush in s_Deferred)
+                var released = new List<Brush>(s_Deferred); released.RemoveAll(b => b == null);
+                released.Sort((a, b) => a.transform.position.y.CompareTo(b.transform.position.y)); // what others stand on goes first
+                foreach (var brush in released)
                 {
-                    if (brush == null) continue;
                     if (snap)
                     {
                         if (group >= 0) Undo.RecordObjects(new Object[] { brush, brush.transform }, "Snap brush");
@@ -446,7 +487,8 @@ namespace CsgBrush.Editor
                 if (brush.HasParametricSize || brush.gridSnap != GridSnap.Shape || !IsAxisAligned(t.rotation)) return false;
                 var poly = brush.polyhedron;
                 if (poly == null || !poly.IsValid) return false;
-                foreach (var v in poly.vertices) { var w = t.TransformPoint(v); if ((Round(w, grid) - w).sqrMagnitude > kEpsilon * kEpsilon) return true; }
+                var lift = Vector3.up * OffLevel(brush, grid);
+                foreach (var v in poly.vertices) { var w = t.TransformPoint(v) - lift; if ((Round(w, grid) - w).sqrMagnitude > kEpsilon * kEpsilon) return true; }
                 return false;
             }
             if (Level(SnapBrushSize(brush, brush.size, grid) - brush.size).sqrMagnitude > kEpsilon * kEpsilon) return true;

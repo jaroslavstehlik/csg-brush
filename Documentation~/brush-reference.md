@@ -82,7 +82,10 @@ With **Snap to grid** on in the **Brushes** overlay (the default), brushes stay 
 * A brush's size is a multiple of the grid step.
 * Its rotation snaps to fixed angles.
 * It has no scale.
+* A brush with **Snap to floors** on (the default) can also stand on a floor, a table, or another level top that isn't at a grid height, such as an upper storey. It snaps to the nearer of the two.
 * Stairs with **Snap to floors** on take their height from the floors they join (see [Join two floors](#join-two-floors)).
+
+Only what you change snaps. A brush you drag along X keeps its place along Y and Z, and a brush you move, rotate, or widen keeps its other sizes, so you can switch to a coarser grid without changing details made on a finer one.
 
 When you move or resize a brush, its **Grid snap** setting decides what goes onto the grid:
 
@@ -92,7 +95,7 @@ When you move or resize a brush, its **Grid snap** setting decides what goes ont
 | **Pivot** | The brush's pivot. The shape follows, wherever it ends up. | The ProBuilder workflow, such as detail brushes placed around a point. |
 | **Off** | Nothing. The brush stays exactly where it's put and keeps its size. | Levels built from measured numbers, such as by a [script](scripting.md). |
 
-With **Shape** or **Pivot**, rotating a brush never moves it: it turns about its pivot, and only the angle snaps. The next time you move it, it snaps again. An undo, setting the pivot, and opening a scene don't move brushes either. Vertices you move in [edit mode](#edit-a-brushs-shape) snap to the grid in both modes; a Custom shape in **Shape** mode also puts its vertices on the grid while it's axis-aligned.
+With **Shape** or **Pivot**, rotating a brush never moves it: it turns about its pivot, and only the angle snaps. The next time you move it, it snaps again along the axes you move it. An undo, setting the pivot, and opening a scene don't move brushes either. Vertices you move in [edit mode](#edit-a-brushs-shape) snap to the grid in both modes; a Custom shape in **Shape** mode also puts its vertices on the grid while it's axis-aligned.
 
 Set **Grid snap** in the Brush Inspector. New brushes get the setting in the **Brushes** overlay while a Create tool is active.
 
@@ -244,7 +247,7 @@ With **Snap to floors** on (the default) and **Snap to grid** on, stairs you dra
 
 Stairs find floors within 0.25 m of their ends, or half a grid step if that's more. To set the height yourself, turn off **Snap to floors** in the Brush Inspector.
 
-To open the floor above, click **Cut opening above**. It adds a subtract brush named Stairwell after the floor in the Hierarchy, from where the headroom drops below 2 m. If you move the stairs, move the Stairwell too.
+To open the floor above, click **Cut opening above**. It adds a subtract brush named Stairwell after the floor in the Hierarchy, from where the headroom drops below 2.3 m: enough for a 2 m character stepping up. If you move the stairs, move the Stairwell too.
 
 Each step is a closed block with its own convex collider. A sloped spiral's collider is the hull of each twisted block, so use more steps per turn for a smoother ramp.
 

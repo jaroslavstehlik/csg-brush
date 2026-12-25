@@ -83,7 +83,7 @@ namespace CsgBrush.Editor
         static Rect Outline(Brush brush, Vector3 position, Quaternion rotation)
         {
             var min = new Vector2(float.MaxValue, float.MaxValue); var max = -min;
-            var poly = BrushGeometry.ShapePolyhedron(brush.shape, BrushGeometry.ShapeParams.From(brush));
+            var poly = BrushGeometry.Polyhedron(brush);
             foreach (var v in poly.vertices) { var w = position + rotation * v; min = Vector2.Min(min, new Vector2(w.x, w.z)); max = Vector2.Max(max, new Vector2(w.x, w.z)); }
             return Rect.MinMaxRect(min.x, min.y, max.x, max.y);
         }
@@ -148,8 +148,8 @@ namespace CsgBrush.Editor
 
         // ------------------------------------------------------------------ the opening over the stairs
 
-        /// <summary>Clear height over a tread, metres: the floor above is opened from where there would be less.</summary>
-        const float HeadroomMeters = 2f;
+        /// <summary>Clear height over a tread, metres: the floor above is opened from where there would be less. A door's 2 m, and the step a character is lifted by as it climbs.</summary>
+        const float HeadroomMeters = 2.3f;
 
         /// <summary>
         /// Cut the floor (and a ceiling right under it) over a flight, from where the headroom ends to its top: a subtract
@@ -212,6 +212,46 @@ namespace CsgBrush.Editor
             BrushSync.Ensure(made);
             BrushCsg.InvalidateGrouping(); BrushCsg.MarkAllDirty();
             return made;
+        }
+
+        // ------------------------------------------------------------------ standing on a floor
+
+        /// <summary>
+        /// The level top (a floor, a table) a solid brush's bottom is at, when one under it is nearer than
+        /// <paramref name="within"/>, the way to the nearest grid line: a storey is seldom a whole number of grid steps, and
+        /// furniture rounded to the grid would float over its floor or sink into it.
+        /// </summary>
+        public static bool StandsOn(Brush brush, Vector3 position, Quaternion rotation, float bottom, float within, out float floor)
+        {
+            floor = 0f;
+            if (within < Eps || !brush.snapToFloors || IsStairs(brush.shape) || brush.operation != BrushOperation.Add || brush.IsPlaced) return false;
+            Rect? outline = null; bool found = false; float best = within;
+            var scene = brush.gameObject.scene; var active = Brush.Active;
+            for (int i = 0; i < active.Count; i++)
+            {
+                var b = active[i];
+                if (b == null || b == brush || b.operation != BrushOperation.Add || b.collision != Colliders.ColliderKind.Solid) continue;
+                BrushHooks.WorldBox(b, out var min, out var max);
+                float d = Mathf.Abs(max.y - bottom);
+                if (d > best + Eps || found && d >= best || b.gameObject.scene != scene) continue; // most brushes end here
+                outline ??= Outline(brush, position, rotation);
+                if (!outline.Value.Overlaps(Rect.MinMaxRect(min.x, min.z, max.x, max.z)) || !HasLevelTop(b, max.y, outline.Value)) continue;
+                best = d; floor = max.y; found = true;
+            }
+            return found;
+        }
+
+        static bool HasLevelTop(Brush b, float y, Rect over)
+        {
+            var poly = BrushGeometry.Polyhedron(b); var m = BrushGeometry.LocalToWorld(b);
+            if (poly == null || !poly.IsValid) return false;
+            foreach (var f in poly.faces)
+            {
+                var min = Vector3.positiveInfinity; var max = Vector3.negativeInfinity;
+                foreach (int k in f.indices) { var p = m.MultiplyPoint3x4(poly.vertices[k]); min = Vector3.Min(min, p); max = Vector3.Max(max, p); }
+                if (min.y > y - 1e-3f && Rect.MinMaxRect(min.x, min.z, max.x, max.z).Overlaps(over)) return true;
+            }
+            return false;
         }
 
         /// <summary>Which of two objects comes first in the Hierarchy (depth first, the order brushes are combined in): negative for a.</summary>

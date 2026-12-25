@@ -513,6 +513,25 @@ namespace CsgBrush.Editor
             public int GetHashCode(Brush b) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(b);
         }
 
+        static readonly Vector3 s_PickPad = Vector3.one * 1e-4f; // a face lying on the box still counts
+
+        /// <summary>A brush's world bounds, kept until it changes.</summary>
+        internal static void WorldBox(Brush brush, out Vector3 min, out Vector3 max)
+        {
+            if (brush.CachedTransform.hasChanged)
+            {
+                // moved since, and not announced yet
+                min = Vector3.positiveInfinity; max = Vector3.negativeInfinity;
+                var poly = BrushGeometry.Polyhedron(brush);
+                if (poly == null) return;
+                foreach (var v in poly.vertices) { var w = brush.CachedTransform.TransformPoint(v); min = Vector3.Min(min, w); max = Vector3.Max(max, w); }
+                return;
+            }
+            var e = BrushCache.Of(brush);
+            if (!e.pickReady) MeasureForPicking(brush, e);
+            min = e.min + s_PickPad; max = e.max - s_PickPad;
+        }
+
         static void MeasureForPicking(Brush brush, BrushCache e)
         {
             e.pickReady = true;
@@ -527,8 +546,7 @@ namespace CsgBrush.Editor
                     var corner = e.toWorld.MultiplyPoint3x4(new Vector3((c & 1) == 0 ? local.min.x : local.max.x, (c & 2) == 0 ? local.min.y : local.max.y, (c & 4) == 0 ? local.min.z : local.max.z));
                     min = Vector3.Min(min, corner); max = Vector3.Max(max, corner);
                 }
-                const float pad = 1e-4f; // a face lying on the box still counts
-                e.min = min - new Vector3(pad, pad, pad); e.max = max + new Vector3(pad, pad, pad);
+                e.min = min - s_PickPad; e.max = max + s_PickPad;
             }
         }
 
@@ -701,7 +719,7 @@ namespace CsgBrush.Editor
         static GameObject RepeatedBy(Transform t)
         {
             for (; t != null && t.parent != null; t = t.parent)
-                if (t.parent.name == SplineRepeat.ContainerName && t.parent.parent != null && t.parent.parent.GetComponent<Spline>() != null) return t.parent.parent.gameObject;
+                if (t.parent.name == SplineRepeat.ContainerName && t.parent.GetComponentInParent<Spline>(true) is Spline spline && spline != null) return spline.gameObject;
             return null;
         }
 

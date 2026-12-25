@@ -441,6 +441,7 @@ namespace CsgBrush.Editor
         {
             var go = new GameObject("Floor Plan") { layer = BrushSettings.instance.newLayer }; // the layer picked in the Brushes overlay; its walls take it
             GameObjectUtility.SetStaticEditorFlags(go, BrushSettings.instance.defaultModelStaticFlags); // its walls take the plan's flags
+            BrushGenerators.PrepareForUndo(go);
             Undo.RegisterCreatedObjectUndo(go, "Create floor plan");
             if (parent != null) Undo.SetTransformParent(go.transform, parent, "Create floor plan");
             go.transform.position = position;

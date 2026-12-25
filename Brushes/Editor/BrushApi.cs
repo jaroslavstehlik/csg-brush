@@ -52,7 +52,7 @@ namespace CsgBrush.Editor
 
         public static void SetSize(Brush brush, Vector3 sizeMeters)
         {
-            if (BrushSettings.instance.snapToGrid && !brush.IsOpening) sizeMeters = BrushSnap.SnapSize(sizeMeters, BrushSettings.instance.GridMeters);
+            if (BrushSettings.instance.snapToGrid && !brush.IsOpening) sizeMeters = BrushSnap.SnapResized(brush, sizeMeters, brush.size, BrushSettings.instance.GridMeters);
             if (brush.size == sizeMeters) return; // no-op edits must not create undo entries
             Undo.RecordObject(brush, "Resize brush");
             brush.size = sizeMeters;

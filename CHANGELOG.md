@@ -17,6 +17,17 @@
 - Fixed: Save to Blender crashed Blender 5.x (EXCEPTION_ACCESS_VIOLATION while setting custom normals) for groups
   with lightmap UVs: the lightmap unwrap welds vertices, leaving collapsed triangles with a corner twice, which Blender
   5's custom normals do not survive. Triangles of no area (a corner twice, or the same three corners again) are left out.
+- Brushes stand on floors that are off the grid: a brush drawn or moved near an upper storey's floor, a table or another
+  level top rests on it instead of floating a few centimetres over it (Snap to floors, on by default).
+- Fixed: a brush drawn on a fine grid grew when it was moved, rotated, undone or redone on a coarser one. Only the sizes
+  and axes you change snap now; undoing a move no longer leaves a brush shifted sideways.
+- Fixed: with the GPU Resident Drawer on, faces vanished or showed another brush's material after a brush with a new
+  material was added. Unity keeps drawing the old parts of a mesh that gets more materials, so such a mesh is now made anew.
+- Fixed: with the GPU Resident Drawer on, Unity crashed when the creation of a floor plan, spline, brush group or Spline
+  Repeat was undone and redone. The crash is Unity's (an object that got a child Undo doesn't know); these no longer cause it.
+- Fixed: after a floor plan was edited, parts of it (from one 8 m cell of the build to the next) kept the material of another
+  part, such as half a room's floor, until everything was rebuilt. Kept pieces of the mesh now belong to their brushes.
+- Fixed: materials that are not assets and share a name were taken for the same one.
 - New objects' layer: while a Create tool is active (brushes, Floor Plan, Spline), the Brushes overlay has a Layer
   field; new brushes, floor plans and splines get that layer (their pieces with it). Default when Unity starts, then the
   last one picked for the session. Doors and windows keep taking the layer of what they cut.

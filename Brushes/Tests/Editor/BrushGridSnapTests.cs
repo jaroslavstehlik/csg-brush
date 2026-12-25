@@ -131,7 +131,7 @@ namespace CsgBrush.Tests
             var vertices = (Vector3[])box.polyhedron.vertices.Clone();
             box.transform.rotation = Quaternion.Euler(0f, 15f, 0f);
             BrushApi.ForceUpdate();
-            box.transform.position += new Vector3(2.3f * g, 0f, 0f);
+            box.transform.position += new Vector3(2.3f * g, 0f, 1.3f * g);
             BrushApi.ForceUpdate();
             for (int i = 0; i < vertices.Length; i++) Near(vertices[i], box.polyhedron.vertices[i], "vertex " + i + " is not bent onto the grid");
             OnGrid(World(box).min, "its bounds on the grid");

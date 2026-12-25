@@ -25,7 +25,7 @@ namespace CsgBrush.Editor
     public static class BrushCsg
     {
         sealed class SolidEntry { public int key; public ManifoldSolid solid; public int[] ids; public Bounds bounds; public Bounds[] blocks; public BrushPolyhedron polyhedron; public List<ConvexPolytope> partsAdd, partsRemove; public string partsProblem; }
-        sealed class PieceEntry { public string key; public ManifoldSolid piece; public bool ownsPiece; }
+        sealed class PieceEntry { public string key; public int cutters; public ManifoldSolid piece; public bool ownsPiece; }
 
         static readonly Dictionary<Brush, SolidEntry> s_Solids = new Dictionary<Brush, SolidEntry>();
         static readonly Dictionary<Brush, PieceEntry> s_Pieces = new Dictionary<Brush, PieceEntry>();
@@ -198,7 +198,7 @@ namespace CsgBrush.Editor
             unchecked
             {
                 if (AssetDatabase.TryGetGUIDAndLocalFileIdentifier(material, out string guid, out long localId)) return guid.GetHashCode() * 31 + localId.GetHashCode();
-                return material.name.GetHashCode();
+                return material.name.GetHashCode() * 31 + material.ComputeCRC(); // not an asset: by what it looks like, as many share a name
             }
         }
 
@@ -449,19 +449,19 @@ namespace CsgBrush.Editor
                 var r = job.records[i];
                 if (r.subtract) continue;
                 keyBuilder.Clear(); keyBuilder.Append(r.key);
-                var cutters = new List<int>();
+                var cutters = new List<int>(); int cutterIds = 17;
                 foreach (int j in subtracts)
                 {
                     if (j <= i) continue; // a subtract cuts only the brushes above it
                     var c = job.records[j];
                     if (c.layer != r.layer || !Overlap(job, i, j)) continue; // each layer is combined on its own
-                    cutters.Add(j); keyBuilder.Append('-').Append(c.key);
+                    cutters.Add(j); keyBuilder.Append('-').Append(c.key); cutterIds = unchecked(cutterIds * 31 + c.brush.GetHashCode());
                 }
                 string pieceKey = keyBuilder.ToString();
                 s_Pieces.TryGetValue(r.brush, out var pe);
-                bool cached = pe != null && pe.key == pieceKey;
+                bool cached = pe != null && pe.key == pieceKey && pe.cutters == cutterIds; // the same cut by another brush: its faces are that brush's
                 job.pieceRecord.Add(i); job.pieceKeys.Add(pieceKey); job.pieceCutters.Add(cutters);
-                job.pieceEntries.Add(cached ? pe : new PieceEntry { key = pieceKey }); job.pieceBuilt.Add(!cached);
+                job.pieceEntries.Add(cached ? pe : new PieceEntry { key = pieceKey, cutters = cutterIds }); job.pieceBuilt.Add(!cached);
             }
             unchecked
             {
@@ -578,7 +578,7 @@ namespace CsgBrush.Editor
                     {
                         if (members.Count >= CellMinPieces && BuildCells(job, layer, members, solids, islands)) continue;
                         keyBuilder.Clear().Append(layer);
-                        foreach (int p in members) keyBuilder.Append('/').Append(job.pieceKeys[p]);
+                        foreach (int p in members) { keyBuilder.Append('/').Append(job.pieceKeys[p]); AppendOwners(keyBuilder, job, p, null); }
                         string key = keyBuilder.ToString();
                         if (job.islandsBefore == null || !job.islandsBefore.TryGetValue(key, out var island))
                         {
@@ -669,6 +669,7 @@ namespace CsgBrush.Editor
                         {
                             keyBuilder.Append('/').Append(job.records[job.pieceRecord[p]].key);
                             foreach (int c in job.pieceCutters[p]) if (Overlaps(job, c, box)) keyBuilder.Append('-').Append(job.records[c].key);
+                            AppendOwners(keyBuilder, job, p, box);
                         }
                         string key = keyBuilder.ToString();
                         if (job.islandsBefore == null || !job.islandsBefore.TryGetValue(key, out var island))
@@ -750,6 +751,16 @@ namespace CsgBrush.Editor
             var ids = job.solidIds[record];
             if (ids == null) { sources[solids[record].OriginalId] = brush; return; }
             foreach (int id in ids) sources[id] = brush;
+        }
+
+        /// <summary>
+        /// Whose shapes a piece is made of, for the key of a kept mesh: a floor plan uses its hidden brushes again for other
+        /// parts, and a mesh kept for its shape alone would show the material of the brush that had the shape before.
+        /// </summary>
+        static void AppendOwners(System.Text.StringBuilder key, Job job, int piece, Bounds? within)
+        {
+            key.Append('@').Append(job.records[job.pieceRecord[piece]].brush.GetHashCode());
+            foreach (int c in job.pieceCutters[piece]) if (within == null || Overlaps(job, c, within.Value)) key.Append('@').Append(job.records[c].brush.GetHashCode());
         }
 
         static Vector3Int CellOf(Vector3 p) => Vector3Int.FloorToInt((p - Vector3.one * CellOffset) / CellSize);
@@ -1244,15 +1255,39 @@ namespace CsgBrush.Editor
             saved.runStarts = starts.ToArray(); saved.runBrushes = brushes.ToArray(); saved.triangles = triangleBrush.Length; saved.lightmapUVSettings = 0; // written anew: no lightmap UVs
         }
 
+        /// <summary>
+        /// The mesh to write into, emptied. A new one when the number of materials changes: Unity's GPU Resident Drawer keeps
+        /// drawing a mesh with the parts it had first, so faces would vanish or show another brush's material. A mesh saved
+        /// in an asset (a built prefab's) is never rewritten from here either: the scene gets its own.
+        /// </summary>
+        static Mesh MeshFor(MeshFilter mf, int parts)
+        {
+            var old = mf.sharedMesh;
+            bool saved = old != null && EditorUtility.IsPersistent(old);
+            if (old != null && !saved && (old.subMeshCount == parts || old.vertexCount == 0 && parts == 0))
+            {
+                old.Clear(false); // the vertex layout too: lightmap UVs made for the old mesh must not stay behind as zeros
+                return old;
+            }
+            var mesh = new Mesh { name = "brush mesh" };
+            mf.sharedMesh = mesh;
+            if (old != null && !saved && !IsUsed(old)) Object.DestroyImmediate(old);
+            return mesh;
+        }
+
+        /// <summary>Whether a mesh is still on an object: a group just duplicated shares its meshes with the first until it is built.</summary>
+        static bool IsUsed(Mesh mesh)
+        {
+            foreach (var mf in Resources.FindObjectsOfTypeAll<MeshFilter>()) if (mf.sharedMesh == mesh) return true;
+            return false;
+        }
+
         static Transform WriteMesh(BrushGroup model, int layer, int flags, List<Part> parts)
         {
             var t = MeshObject(model, layer, (StaticEditorFlags)flags, true);
             var mf = t.GetComponent<MeshFilter>(); var mr = t.GetComponent<MeshRenderer>();
             ApplyRendererSettings(model, mr);
-            var mesh = mf.sharedMesh;
-            // a mesh saved in an asset (a built prefab's) is never rewritten from here: the scene gets its own
-            if (mesh == null || EditorUtility.IsPersistent(mesh)) { mesh = new Mesh { name = "brush mesh" }; mf.sharedMesh = mesh; }
-            mesh.Clear(false); // the vertex layout too: lightmap UVs made for the old mesh must not stay behind as zeros
+            Mesh mesh;
             s_Vertices.Clear(); s_Normals.Clear(); s_Uvs.Clear();
             var materials = new List<Material>(); var materialIndex = new Dictionary<Material, int>();
             var submeshTris = new List<List<int>>(); var submeshBrush = new List<List<Brush>>();
@@ -1269,6 +1304,7 @@ namespace CsgBrush.Editor
                     submeshBrush[mi].AddRange(part.triangleBrush[m]);
                 }
             }
+            mesh = MeshFor(mf, submeshTris.Count);
             if (s_Vertices.Count == 0) { mr.sharedMaterials = new Material[0]; s_TriangleBrush[t] = new Brush[0]; SaveSources(t, s_TriangleBrush[t]); return t; }
             mesh.indexFormat = s_Vertices.Count > 65000 ? UnityEngine.Rendering.IndexFormat.UInt32 : UnityEngine.Rendering.IndexFormat.UInt16;
             mesh.SetVertices(s_Vertices); mesh.SetNormals(s_Normals); mesh.SetUVs(0, s_Uvs);

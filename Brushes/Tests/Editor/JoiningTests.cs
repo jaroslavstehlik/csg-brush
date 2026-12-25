@@ -43,6 +43,113 @@ namespace CsgBrush.Tests
             Assert.IsFalse(BrushSnap.IsOffGrid(stairs), "a floor's height is not off the grid");
         }
 
+        static Brush Box(Vector3 min, Vector3 max) => BrushApi.Create(BrushShape.Box, (min + max) / 2, max - min, Quaternion.identity);
+
+        [Test] public void Furniture_StandsOnAFloorOffTheGrid()
+        {
+            Plan(Vector3.zero, true); Plan(new Vector3(0, 3.2f, 0));
+            var desk = Box(new Vector3(1, 3.2f, 1), new Vector3(2, 3.95f, 2));
+            Assert.AreEqual(3.2f, Bottom(desk), 1e-4f, "drawn on the floor"); Assert.AreEqual(3.95f, Top(desk), 1e-4f, "its size stays on the grid");
+            var lamp = Box(new Vector3(1.25f, 3.95f, 1.25f), new Vector3(1.5f, 4.2f, 1.5f));
+            Assert.AreEqual(3.95f, Bottom(lamp), 1e-4f, "on the desk");
+            Assert.IsFalse(BrushSnap.IsOffGrid(desk)); Assert.IsFalse(BrushSnap.IsOffGrid(lamp));
+            Undo.IncrementCurrentGroup(); foreach (var b in new[] { lamp, desk }) { Undo.RecordObject(b.transform, "Move"); b.transform.position += new Vector3(1.1f, 0, 0); } Undo.FlushUndoRecordObjects(); Settle();
+            Assert.AreEqual(3.2f, Bottom(desk), 1e-4f, "moved along the floor"); Assert.AreEqual(3.95f, Bottom(lamp), 1e-4f, "moved together");
+            Move(desk.transform, desk.transform.position + Vector3.up * 0.5f); Settle();
+            Assert.AreEqual(3.75f, Bottom(desk), 1e-4f, "lifted off: on the grid again");
+        }
+
+        [Test] public void Furniture_WithTheSettingOff_OrOnTheGrid_StaysOnTheGrid()
+        {
+            Plan(new Vector3(0, 3.2f, 0));
+            var b = Box(new Vector3(1, 3.2f, 1), new Vector3(2, 4.2f, 2)); b.snapToFloors = false; BrushSnap.SnapOnce(b); BrushSnap.Snap(b);
+            Assert.AreEqual(3.25f, Bottom(b), 1e-4f);
+            b.snapToFloors = true; BrushSnap.SnapOnce(b); BrushSnap.Snap(b);
+            Assert.AreEqual(3.25f, Bottom(b), 1e-4f, "exactly on a grid line: left there");
+        }
+
+        [Test] public void EditedShape_StandsOnAFloorOffTheGrid()
+        {
+            Plan(new Vector3(0, 3.2f, 0));
+            var b = Box(new Vector3(1, 3.2f, 1), new Vector3(2, 4.2f, 2)); BrushApi.ConvertToCustom(b); BrushSnap.SnapOnce(b); BrushSnap.Snap(b);
+            Assert.AreEqual(3.2f, Bottom(b), 1e-4f); Assert.AreEqual(4.2f, Top(b), 1e-4f); Assert.IsFalse(BrushSnap.IsOffGrid(b));
+        }
+
+        static BrushGenerator Menu(string type) => (BrushGenerator)typeof(BrushGenerators).Assembly.GetType("CsgBrush.Editor." + type).GetMethod("Create", new[] { typeof(Vector3), typeof(Transform), typeof(bool) }).Invoke(null, new object[] { Vector3.zero, null, true });
+
+        [Test] public void NewGenerators_HaveTheirContainerBeforeUndoKnowsThem()
+        {
+            // else Unity crashes on the redo of their creation, with the GPU Resident Drawer on
+            foreach (var g in new BrushGenerator[] { Menu("FloorPlanMenu"), Menu("SplineMenu") })
+            {
+                Assert.IsNotNull(BrushGenerators.Container(g, false)); Assert.AreEqual(1, g.transform.childCount);
+                Undo.IncrementCurrentGroup(); BrushGenerators.Update(g, true); Assert.AreEqual(1, g.transform.childCount, "the same one is used");
+            }
+            Assert.Greater(BrushApi.CreateGroup("Group").transform.childCount, 0);
+        }
+
+        [Test] public void CutOpening_WorksForStairsDrawnBeforeTheFloors([Values(true, false)] bool snaps)
+        {
+            var stairs = Stairs(3.25f); stairs.snapToFloors = snaps;
+            var low = Plan(Vector3.zero); Plan(new Vector3(0, 3.2f, 0)); low.ceiling = true; BrushGenerators.Update(low); Settle();
+            Assert.AreEqual(snaps ? 3.2f : 3.25f, Top(stairs), 1e-4f, "too tall for the floor: made to fit, unless the setting is off");
+            Assert.IsNotNull(FloorSnap.CutOpening(stairs, out var problem), problem);
+        }
+
+        [Test] public void AThinBrush_KeepsItsSize_OnACoarserGrid([Values("move", "rotate", "undo", "redo", "preview")] string how)
+        {
+            S.gridIndex = 0; Undo.IncrementCurrentGroup();
+            var b = Box(new Vector3(1, 1, 0.875f), new Vector3(2, 1.75f, 1)); b.name = "Thin"; var at = b.transform.position; Settle(); Undo.IncrementCurrentGroup();
+            S.gridIndex = 1;
+            if (how == "move") { Move(b.transform, b.transform.position + Vector3.right); Settle(); }
+            if (how == "rotate") { Undo.RecordObject(b.transform, "Rotate"); b.transform.rotation = Quaternion.Euler(0, 90, 0); Undo.FlushUndoRecordObjects(); Settle(); }
+            if (how == "undo") { Move(b.transform, b.transform.position + Vector3.right); Settle(); Undo.PerformUndo(); Settle(); }
+            if (how == "redo") { Undo.PerformUndo(); Settle(); Assert.AreEqual(0, Brush.Active.Count); Undo.PerformRedo(); Settle(); b = Brush.Active.Single(); }
+            if (how == "preview") { b.transform.position += Vector3.right; BrushSnap.ApplyPreview(b); Assert.IsTrue(BrushSnap.TryGetPreview(b, out _, out var scale)); Assert.AreEqual(1f, scale.z, 1e-4f); Settle(); }
+            if (how != "rotate") Assert.AreEqual(at.z, b.transform.position.z, 1e-5f, "not moved that way");
+            Assert.AreEqual(0.125f, b.size.z, 1e-5f, "nobody resized it");
+            BrushApi.SetSize(b, new Vector3(1, 0.75f, 0.3f)); Settle(); Assert.AreEqual(0.25f, b.size.z, 1e-5f, "resized: on the grid");
+        }
+
+        static string Areas()
+        {
+            var sum = new SortedDictionary<string, float>(); var mf = Built(); var v = mf.sharedMesh.vertices; var mats = mf.GetComponent<MeshRenderer>().sharedMaterials;
+            for (int m = 0; m < mats.Length; m++) { var t = mf.sharedMesh.GetTriangles(m); float a = 0; for (int k = 0; k < t.Length; k += 3) a += Vector3.Cross(v[t[k + 1]] - v[t[k]], v[t[k + 2]] - v[t[k]]).magnitude / 2; sum[mats[m].name] = a; }
+            return string.Join(", ", sum.Select(k => k.Key + " " + k.Value.ToString("0.0")));
+        }
+
+        [Test] public void MaterialsStayOnTheirParts_WhenBrushesTradeShapes([Values(false, true)] bool cuts, [Values(2, 14)] int others)
+        {
+            // as an edited floor plan does: the same shapes, held by other brushes than before
+            Material a = new Material(Shader.Find("Standard")) { name = "A", color = Color.red }, b = new Material(a) { name = "B", color = Color.blue };
+            var wall = Box(Vector3.zero, new Vector3(20, 2, 1)); for (int k = 0; k < others; k++) Box(new Vector3(k, 2, 0), new Vector3(k + 1, 3, 1)); // many in a row are built in cells
+            Brush one = cuts ? Box(new Vector3(1, 0.5f, 0), new Vector3(2, 1, 1)) : Box(new Vector3(1, 0, 1), new Vector3(2, 1, 2)), two = cuts ? Box(new Vector3(12, 0.5f, 0), new Vector3(15, 1.5f, 1)) : Box(new Vector3(12, 0, 1), new Vector3(15, 2, 2));
+            if (cuts) { BrushApi.SetOperation(one, BrushOperation.Subtract); BrushApi.SetOperation(two, BrushOperation.Subtract); one.cutFaces = two.cutFaces = CutFaces.CutterMaterial; }
+            BrushApi.SetMaterial(one, a); BrushApi.SetMaterial(two, b); BrushApi.ForceUpdate();
+            var (p, z) = (one.transform.position, one.size); one.transform.position = two.transform.position; one.size = two.size; two.transform.position = p; two.size = z;
+            BrushSync.Ensure(one); BrushSync.Ensure(two); BrushApi.ForceUpdate();
+            string edited = Areas(); BrushCsg.ClearCaches(); BrushCsg.RebuildAllNow(); Assert.AreEqual(Areas(), edited);
+            Object.DestroyImmediate(a); Object.DestroyImmediate(b);
+        }
+
+        static MeshFilter Built() => Object.FindObjectsByType<MeshFilter>(FindObjectsInactive.Exclude).First(m => BrushGroup.IsMeshChildName(m.name));
+
+        [Test] public void ANewMaterial_GetsANewMesh_AsTheGpuResidentDrawerKeepsTheOldParts()
+        {
+            Material a = new Material(Shader.Find("Standard")) { color = Color.red }, b = new Material(a) { color = Color.blue };
+            var one = Box(Vector3.zero, Vector3.one); BrushApi.SetMaterial(one, a); BrushApi.ForceUpdate();
+            var first = Built().sharedMesh; Assert.AreEqual(1, first.subMeshCount);
+            var copy = new GameObject("shares the mesh").AddComponent<MeshFilter>(); copy.sharedMesh = first;
+            var two = Box(new Vector3(2, 0, 0), new Vector3(3, 1, 1)); BrushApi.SetMaterial(two, b); BrushApi.ForceUpdate();
+            var second = Built().sharedMesh; Assert.AreEqual(2, second.subMeshCount); Assert.AreNotSame(first, second);
+            Assert.IsTrue(first != null, "still used by another object"); Assert.AreEqual(12, first.triangles.Length / 3);
+            Object.DestroyImmediate(copy.gameObject);
+            BrushApi.Move(two, new Vector3(4.5f, .5f, .5f)); BrushApi.ForceUpdate(); Assert.AreSame(second, Built().sharedMesh, "same parts: written in place");
+            BrushApi.SetMaterial(two, a); BrushApi.ForceUpdate(); Assert.AreEqual(1, Built().sharedMesh.subMeshCount); Assert.IsTrue(second == null, "nothing uses it any more");
+            BrushApi.SetMaterial(one, b); BrushApi.ForceUpdate(); Assert.AreEqual(2, Built().sharedMesh.subMeshCount, "materials that are not assets, of one name");
+            Object.DestroyImmediate(a); Object.DestroyImmediate(b);
+        }
+
         [Test] public void Stairs_WithTheSettingOff_StayOnTheGrid()
         {
             Plan(Vector3.zero, true); Plan(new Vector3(0, 3.2f, 0));

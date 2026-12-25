@@ -261,6 +261,7 @@ namespace CsgBrush.Editor
         {
             var go = new GameObject("Spline") { layer = BrushSettings.instance.newLayer }; // the layer picked in the Brushes overlay; its pieces take it
             GameObjectUtility.SetStaticEditorFlags(go, BrushSettings.instance.defaultModelStaticFlags); // its pieces take the spline's flags
+            BrushGenerators.PrepareForUndo(go);
             Undo.RegisterCreatedObjectUndo(go, "Create spline");
             if (parent != null) Undo.SetTransformParent(go.transform, parent, "Create spline");
             go.transform.position = position;

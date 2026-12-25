@@ -102,13 +102,14 @@ namespace CsgBrush.Editor
         public static BrushGroup CreateGroup(string name, Transform parent = null, bool moving = false)
         {
             var go = new GameObject(name);
+            GameObjectUtility.SetStaticEditorFlags(go, moving ? 0 : BrushSettings.instance.defaultModelStaticFlags);
+            var group = go.AddComponent<BrushGroup>();
+            group.moving = moving;
+            BrushCsg.MeshObject(group, go.layer, true); // before the next line, see BrushGenerators.PrepareForUndo
             Undo.RegisterCreatedObjectUndo(go, "Create brush group");
             if (parent != null) Undo.SetTransformParent(go.transform, parent, "Create brush group");
             go.transform.localPosition = Vector3.zero;
             go.transform.localRotation = Quaternion.identity;
-            GameObjectUtility.SetStaticEditorFlags(go, moving ? 0 : BrushSettings.instance.defaultModelStaticFlags);
-            var group = Undo.AddComponent<BrushGroup>(go);
-            group.moving = moving;
             return group;
         }
 
