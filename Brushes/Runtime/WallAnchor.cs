@@ -33,6 +33,7 @@ namespace CsgBrush
         [Tooltip("Metres above the floor: a door's or window's bottom, anything else's pivot.")] public float height;
         [Tooltip("On the wall's outside face, in its middle, or on its inside face.")] public WallFace face = WallFace.Inside;
         [Tooltip("Metres from the wall face to the pivot, out of the wall.")] public float offset;
+        [Tooltip("Moving it snaps it to the grid.")] public bool snapToGrid = true;
         /// <summary>The object's rotation relative to the face: identity faces out of the wall (+Z out, up is up).</summary>
         [HideInInspector] public Quaternion rotation = Quaternion.identity;
         /// <summary>The wall's length when last placed: finds the place again from the far end if the first corner is gone.</summary>

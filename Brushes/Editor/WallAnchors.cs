@@ -34,6 +34,30 @@ namespace CsgBrush.Editor
         static float Grid => BrushSettings.instance.snapToGrid ? BrushSettings.instance.GridMeters : 0f;
         static float Snap(float v) { float g = Grid; return g > 0f ? Mathf.Round(v / g) * g : v; }
 
+        /// <summary>
+        /// A distance along a wall snapped so that the point <paramref name="half"/> before it (an opening's edge) is on the
+        /// world's grid lines where the wall runs along an axis, else a whole number of grid steps from the wall's first corner.
+        /// </summary>
+        static float SnapAlong(FloorPlan plan, FloorPlan.Wall wall, float along, float half)
+        {
+            float g = Grid; if (g <= 0f) return along;
+            float from = 0f;
+            if (!wall.Curved)
+            {
+                var dir = plan.transform.TransformDirection(new Vector3(wall.direction.x, 0f, wall.direction.y));
+                if (Mathf.Max(Mathf.Abs(dir.x), Mathf.Abs(dir.z)) > 0.99999f) from = Vector3.Dot(plan.transform.TransformPoint(new Vector3(wall.a.x, 0f, wall.a.y)), dir);
+            }
+            return Mathf.Round((from + along - half) / g) * g - from + half;
+        }
+
+        /// <summary>A height above a level plan's floor, snapped so that it is on the world's grid.</summary>
+        static float SnapHeight(FloorPlan plan, float height)
+        {
+            if (Grid <= 0f) return height;
+            float floor = plan.transform.up.y > 0.99999f ? plan.transform.position.y : 0f;
+            return Snap(floor + height) - floor;
+        }
+
         // ------------------------------------------------------------------ doors and windows
 
         /// <summary>A new door or window under the mouse: on a plan's wall, into a brush's side, else standing on the surface or the grid.</summary>
@@ -49,7 +73,7 @@ namespace CsgBrush.Editor
                 if (NearestWall(plan, new Vector2(local.x, local.z), out var wall, out float along, out _))
                 {
                     p.plan = plan; p.wall = wall; p.sill = sill;
-                    p.distance = ClampOpening(Snap(along), wall.Length, opening.x);
+                    p.distance = ClampOpening(SnapAlong(plan, wall, along, opening.x * 0.5f), wall.Length, opening.x);
                     OpeningPose(plan, wall, p.distance, sill, opening, out p.position, out p.rotation, out p.size);
                     return true;
                 }
@@ -63,7 +87,7 @@ namespace CsgBrush.Editor
                 var along = Vector3.Cross(Vector3.up, n);
                 float g = Grid;
                 var centre = point - n * (thickness * 0.5f);
-                if (g > 0f) centre += along * (Mathf.Round(Vector3.Dot(centre, along) / g) * g - Vector3.Dot(centre, along)); // on a grid line along the face
+                if (g > 0f) { float edge = Vector3.Dot(centre, along) - opening.x * 0.5f; centre += along * (Mathf.Round(edge / g) * g - edge); } // its side on a grid line along the face
                 centre.y = bottom + sill + opening.y * 0.5f;
                 p.position = centre; p.rotation = Quaternion.LookRotation(n, Vector3.up);
                 p.size = new Vector3(opening.x, opening.y, thickness + 2f * BrushSettings.OpeningMarginMeters);
@@ -304,15 +328,21 @@ namespace CsgBrush.Editor
             if (opening)
             {
                 var brush = a.GetComponent<Brush>();
-                if (!force && across > (wall.outer - wall.inner) * 0.5f + CatchMeters) { SetFree(a); return; } // off every wall: a free cut
+                if (!force && across > Mathf.Max(wall.outer - wall.inner, brush.size.z) * 0.5f + CatchMeters) { SetFree(a); return; } // off every wall: a free cut
                 float sill = Mathf.Max(0f, local.y - brush.size.y * 0.5f);
-                Set(a, wall, WallFace.Centered, Snap(along), sill, 0f, Quaternion.identity);
+                if (a.snapToGrid)
+                {
+                    // only what was moved: a sill or a place typed in stays while the other is dragged
+                    if (force || !Same(sill, a.height)) sill = Mathf.Max(0f, SnapHeight(plan, sill));
+                    if (force || !SamePlace(a, wall, along)) along = SnapAlong(plan, wall, along, brush.size.x * 0.5f);
+                }
+                Set(a, wall, WallFace.Centered, along, sill, 0f, Quaternion.identity);
                 return;
             }
             float middle = (wall.inner + wall.outer) * 0.5f;
             wall.Project(p2, out _, out float side);
             var face = a.face == WallFace.Centered ? WallFace.Centered : side - middle >= 0f ? WallFace.Outside : WallFace.Inside;
-            float distance = Mathf.Clamp(Snap(along), 0f, wall.Length);
+            float distance = Mathf.Clamp(a.snapToGrid && (force || !SamePlace(a, wall, along)) ? SnapAlong(plan, wall, along, 0f) : along, 0f, wall.Length);
             Frame(plan, wall, face, distance, out var origin, out var frame);
             var inv = Quaternion.Inverse(frame);
             var rel = inv * (t.position - origin);
@@ -324,8 +354,12 @@ namespace CsgBrush.Editor
             // a new anchor lines up with the wall (unless it keeps the pose it was drawn with); one turned by hand on its own
             // wall keeps that turn; one taken to another wall or side keeps its rotation relative to the wall
             var rotation = force ? (s_KeepPose.Remove(a) ? inv * t.rotation : Quaternion.identity) : sameWall && face == a.face ? inv * t.rotation : a.rotation;
-            Set(a, wall, face, distance, rel.y, rel.z, rotation);
+            float height = a.snapToGrid && (force || !Same(rel.y, a.height)) ? SnapHeight(plan, rel.y) : rel.y;
+            Set(a, wall, face, distance, height, rel.z, rotation);
         }
+
+        static bool Same(float a, float b) => Mathf.Abs(a - b) < 1e-3f;
+        static bool SamePlace(WallAnchor a, FloorPlan.Wall wall, float along) => Resolve(a, s_Walls, out var own, out float distance) && own.index == wall.index && Same(distance, along);
 
         /// <summary>New anchors that keep their object's rotation instead of lining up with the wall: brushes drawn on it.</summary>
         static readonly HashSet<WallAnchor> s_KeepPose = new HashSet<WallAnchor>();
@@ -420,7 +454,29 @@ namespace CsgBrush.Editor
         {
             Frame(plan, wall, WallFace.Centered, distance, out var origin, out rotation);
             position = origin + plan.transform.up * (sill + opening.y * 0.5f);
-            size = new Vector3(opening.x, opening.y, (wall.outer - wall.inner) + 2f * BrushSettings.OpeningMarginMeters);
+            float half = (wall.outer - wall.inner) * 0.5f, near = -half, far = half;
+            if (wall.Curved)
+            {
+                // a curved wall leaves the opening's straight box: as deep as the wall is across the opening's whole width
+                wall.At(distance, out var line, out var dir, out var outward);
+                var middle = line + outward * ((wall.inner + wall.outer) * 0.5f);
+                const int samples = 96; float reach = opening.x; // along the wall, further than the opening's half width: a chord is shorter than its arc
+                for (int i = 0; i <= samples; i++)
+                {
+                    float d = distance - reach + 2f * reach * i / samples;
+                    if (d < 0f || d > wall.Length) continue;
+                    wall.At(d, out var p, out _, out var n);
+                    if (Vector2.Dot(n, outward) <= 0f) continue; // round the corner: not this opening's wall
+                    foreach (float off in new[] { wall.inner, wall.outer })
+                    {
+                        var q = p + n * off - middle;
+                        if (Mathf.Abs(Vector2.Dot(q, dir)) > opening.x * 0.5f + 0.02f) continue;
+                        float z = Vector2.Dot(q, outward); near = Mathf.Min(near, z); far = Mathf.Max(far, z);
+                    }
+                }
+            }
+            position += rotation * new Vector3(0f, 0f, (near + far) * 0.5f);
+            size = new Vector3(opening.x, opening.y, far - near + 2f * BrushSettings.OpeningMarginMeters);
         }
 
         // ------------------------------------------------------------------ choosing the wall

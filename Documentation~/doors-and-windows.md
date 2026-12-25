@@ -35,7 +35,7 @@ You can also select a Floor Plan and use **GameObject** > **Brush** > **Door** o
 
 ## Change a door or window
 
-A door or window is an ordinary brush. Its **Size** in the Brush Inspector sets its width, height, and depth. On a Floor Plan wall, the depth follows the wall thickness, and the [Wall Anchor](wall-anchor.md) sets where the opening sits along the wall and how high.
+A door or window is an ordinary brush. Its **Size** in the Brush Inspector sets its width, height, and depth. On a Floor Plan wall, the depth follows the wall thickness, and on a curved wall also its bend, and the [Wall Anchor](wall-anchor.md) sets where the opening sits along the wall and how high.
 
 ![The Brush component of a door.](images/door-inspector.png)
 

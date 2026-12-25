@@ -175,6 +175,8 @@ namespace CsgBrush.Editor
             bool snaps = true; foreach (var t in targets) if (((Brush)t).IsOpening || ((Brush)t).IsGenerated) snaps = false; // placed by their wall or plan
             if (snaps) EditorGUILayout.PropertyField(serializedObject.FindProperty(nameof(Brush.gridSnap)), new GUIContent("Grid snap", "What goes onto the grid when the brush is moved or resized: its outermost vertices (Shape), or its pivot. A rotation never moves it."));
 
+            if (shape == BrushShape.Stairs || shape == BrushShape.CurvedStairs || shape == BrushShape.SpiralStairs) DrawFloors();
+
             if (shape != BrushShape.Custom && BrushApi.CanConvertToCustom(shape))
             {
                 if (GUILayout.Button(new GUIContent(BrushEditContext.IsActive ? "Stop editing" : "Edit shape", "Move, Rotate and Scale act on vertices, edges or faces in the Scene view. The first edit turns the brush into a Custom shape.")))
@@ -277,6 +279,30 @@ namespace CsgBrush.Editor
                     break;
                 }
             }
+        }
+
+        string m_CutProblem;
+
+        /// <summary>Stairs: whether their ends meet the floors, and a button that opens the floor above.</summary>
+        void DrawFloors()
+        {
+            var snap = serializedObject.FindProperty(nameof(Brush.snapToFloors));
+            EditorGUI.BeginChangeCheck();
+            EditorGUILayout.PropertyField(snap, new GUIContent("Snap to floors", "The stairs end exactly at the floors they join."));
+            if (EditorGUI.EndChangeCheck() && snap.boolValue)
+            {
+                serializedObject.ApplyModifiedProperties();
+                foreach (var t in targets) { BrushSnap.SnapOnce((Brush)t); BrushSnap.DeferRecorded((Brush)t); }
+                serializedObject.Update();
+            }
+            if (GUILayout.Button(new GUIContent("Cut opening above", "Cuts a hole in the floor over the stairs.")))
+            {
+                serializedObject.ApplyModifiedProperties();
+                m_CutProblem = null;
+                foreach (var t in targets) { FloorSnap.CutOpening((Brush)t, out var problem); if (problem != null) m_CutProblem = problem; }
+                serializedObject.Update();
+            }
+            if (m_CutProblem != null) EditorGUILayout.HelpBox(m_CutProblem, MessageType.Info);
         }
 
         void DrawSize(BrushSettings settings, BrushShape shape)

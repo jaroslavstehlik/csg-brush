@@ -135,6 +135,7 @@ namespace CsgBrush.Editor
                 if (mtarget is Transform otr && otr.TryGetComponent<WallAnchor>(out var movedAnchor)) WallAnchors.Moved(movedAnchor); // a door moved by hand takes the nearest wall
                 else if (mtarget is Transform str && str.TryGetComponent<SplineAnchor>(out var onSpline)) SplineAnchors.Moved(onSpline); // and an object on a spline the nearest place on it
                 else if (mtarget is Brush ob && ob.TryGetComponent<WallAnchor>(out var sizedAnchor) && sizedAnchor.Plan != null) BrushGenerators.MarkDirty(sizedAnchor.Plan); // resized: placed again on its wall
+                if (mtarget is Transform ptr && ptr.TryGetComponent<FloorPlan>(out var movedPlan)) FloorSnap.Moved(movedPlan); // a floor plan moved by hand lands on the grid
                 if (mtarget is GameObject ggo && ggo.TryGetComponent<BrushGenerator>(out var generatorObj)) BrushGenerators.MarkDirty(generatorObj); // its brushes take its layer, tag and flags
                 else if (mtarget is BrushModule) BrushCsg.MarkAllDirty(); // a parent's module tags every brush below it
             }
@@ -153,6 +154,13 @@ namespace CsgBrush.Editor
             for (int i = 0; i < modifications.Length; i++)
                 if (modifications[i].currentValue.target is Transform st && modifications[i].currentValue.propertyPath.StartsWith("m_LocalScale.") && st.TryGetComponent<Brush>(out var sb))
                     (scaled ??= new HashSet<Brush>()).Add(sb);
+            // so do stairs: snapped to the floors they join, a move changes their height
+            for (int i = 0; i < modifications.Length; i++)
+            {
+                var mt = modifications[i].currentValue.target;
+                var stairs = mt is Transform tt && tt.TryGetComponent<Brush>(out var tb) ? tb : mt as Brush;
+                if (FloorSnap.Applies(stairs)) (scaled ??= new HashSet<Brush>()).Add(stairs);
+            }
             if (scaled != null) foreach (var sb in scaled) BrushSnap.DeferRecorded(sb);
             HashSet<Brush> snapped = null;
             for (int i = 0; i < modifications.Length; i++)
@@ -609,6 +617,7 @@ namespace CsgBrush.Editor
         {
             if (Application.isPlaying) return;
             BrushSnap.ProcessChanged();
+            if (!BrushSnap.DragInProgress) BrushCsg.CheckTextureSpaces();
             bool wasBusy = BrushCsg.Busy; bool hadDirty = BrushCsg.HasDirty;
             BrushCsg.Pump(); // applies a finished background build and starts the next one
             if (wasBusy || hadDirty) SceneView.RepaintAll();

@@ -87,7 +87,7 @@ namespace CsgBrush.Editor
 
         // the pose each brush was last left in: its position is snapped again only when it moved or was resized since, so a
         // rotation (or an undo, or loading the scene) never moves it
-        static readonly Dictionary<Brush, (Vector3 position, Quaternion rotation, Vector3 size)> s_Accepted = new Dictionary<Brush, (Vector3, Quaternion, Vector3)>();
+        static readonly Dictionary<Brush, (Vector3 position, Quaternion rotation, Vector3 size, float rise)> s_Accepted = new Dictionary<Brush, (Vector3, Quaternion, Vector3, float)>();
         static readonly HashSet<Brush> s_Once = new HashSet<Brush>();
 
         /// <summary>Take the brush's pose as it is: the next snap moves it only if it is moved or resized after this.</summary>
@@ -96,7 +96,7 @@ namespace CsgBrush.Editor
             if (brush == null) return;
             if (s_Accepted.Count > 2 * Brush.Active.Count + 64) { var dead = new List<Brush>(); foreach (var b in s_Accepted.Keys) if (b == null) dead.Add(b); foreach (var b in dead) s_Accepted.Remove(b); }
             var t = brush.transform;
-            s_Accepted[brush] = (t.position, t.rotation, brush.size);
+            s_Accepted[brush] = (t.position, t.rotation, brush.size, brush.HasParametricSize ? FloorSnap.Rise(brush) : 0f);
         }
 
         /// <summary>Snap the brush's position at its next snap whatever happened to it (a new brush).</summary>
@@ -107,7 +107,8 @@ namespace CsgBrush.Editor
         {
             if (force) return true;
             if (!s_Accepted.TryGetValue(brush, out var last)) return false;
-            return (brush.transform.position - last.position).sqrMagnitude > kEpsilon * kEpsilon || (size - last.size).sqrMagnitude > kEpsilon * kEpsilon;
+            return (brush.transform.position - last.position).sqrMagnitude > kEpsilon * kEpsilon || (size - last.size).sqrMagnitude > kEpsilon * kEpsilon
+                || (brush.HasParametricSize && Mathf.Abs(FloorSnap.Rise(brush) - last.rise) > kEpsilon);
         }
 
         /// <summary>Snapped world position: the minimum corner lands on the grid for axis-aligned brushes, the pivot otherwise.</summary>
@@ -156,15 +157,29 @@ namespace CsgBrush.Editor
                 t.localScale = desiredScale;
                 changed = true;
             }
+            bool floors = FloorSnap.Applies(brush);
+            bool snapPosition = ShouldSnapPosition(brush, size, force);
+            float height = size.y;
             size = SnapBrushSize(brush, size, grid);
+            if (floors && !snapPosition) size.y = height; // left where it was: it may stand between two floors
+            Vector3? fitted = null;
+            if (floors && snapPosition)
+            {
+                var turned = SnapRotation(t.rotation, s.rotationSnapDegrees);
+                var at = SnapBrushPosition(brush, t.position, size, turned, grid);
+                float bottom = at.y + ShapeMin(brush, size, turned).y, top = bottom + size.y;
+                FloorSnap.FitEnds(brush, at, turned, grid, ref bottom, ref top);
+                size.y = top - bottom; at.y = bottom - ShapeMin(brush, size, turned).y;
+                fitted = at;
+            }
             if ((size - brush.size).sqrMagnitude > kEpsilon * kEpsilon) { brush.size = size; changed = true; }
 
             var rotation = SnapRotation(t.rotation, s.rotationSnapDegrees);
             if (Quaternion.Angle(rotation, t.rotation) > 1e-3f) { t.rotation = rotation; changed = true; }
 
-            if (ShouldSnapPosition(brush, size, force)) // a rotation alone never moves the brush
+            if (floors ? snapPosition : snapPosition || ShouldSnapPosition(brush, size, false)) // a rotation alone never moves the brush
             {
-                var position = SnapBrushPosition(brush, t.position, size, rotation, grid);
+                var position = fitted ?? SnapBrushPosition(brush, t.position, size, rotation, grid);
                 if ((position - t.position).sqrMagnitude > kEpsilon * kEpsilon) { t.position = position; changed = true; }
             }
 
@@ -201,6 +216,13 @@ namespace CsgBrush.Editor
             var desiredScale = CounterScale(t);
             if ((t.localScale - desiredScale).sqrMagnitude > kEpsilon * kEpsilon) { t.localScale = desiredScale; changed = true; }
             var position = Round(t.position, grid);
+            if (snapPosition && FloorSnap.Applies(brush))
+            {
+                float bottom = position.y, top = bottom + FloorSnap.Rise(brush);
+                FloorSnap.FitEnds(brush, position, rotation, grid, ref bottom, ref top);
+                position.y = bottom;
+                if (FloorSnap.SetRise(brush, top - bottom)) changed = true;
+            }
             if (snapPosition && (position - t.position).sqrMagnitude > kEpsilon * kEpsilon) { t.position = position; changed = true; }
             if (changed) BrushSync.NotifyTransformChanged(brush);
             ClearChanged(brush, t);
@@ -414,21 +436,23 @@ namespace CsgBrush.Editor
             float grid = s.GridMeters;
             var t = brush.transform;
             if (brush.IsPlaced) return false;
+            bool floors = FloorSnap.Applies(brush);
+            Vector3 Level(Vector3 off) { if (floors) off.y = 0f; return off; } // stairs take their height from the floors they join
             if (brush.shape == BrushShape.Custom || brush.HasParametricSize)
             {
                 if (Quaternion.Angle(SnapRotation(t.rotation, s.rotationSnapDegrees), t.rotation) > 1e-3f) return true;
                 if ((t.lossyScale - Vector3.one).sqrMagnitude > 1e-4f) return true;
-                if ((SnapBrushPosition(brush, t.position, brush.size, t.rotation, grid) - t.position).sqrMagnitude > kEpsilon * kEpsilon) return true;
+                if (Level(SnapBrushPosition(brush, t.position, brush.size, t.rotation, grid) - t.position).sqrMagnitude > kEpsilon * kEpsilon) return true;
                 if (brush.HasParametricSize || brush.gridSnap != GridSnap.Shape || !IsAxisAligned(t.rotation)) return false;
                 var poly = brush.polyhedron;
                 if (poly == null || !poly.IsValid) return false;
                 foreach (var v in poly.vertices) { var w = t.TransformPoint(v); if ((Round(w, grid) - w).sqrMagnitude > kEpsilon * kEpsilon) return true; }
                 return false;
             }
-            if ((SnapBrushSize(brush, brush.size, grid) - brush.size).sqrMagnitude > kEpsilon * kEpsilon) return true;
+            if (Level(SnapBrushSize(brush, brush.size, grid) - brush.size).sqrMagnitude > kEpsilon * kEpsilon) return true;
             if (Quaternion.Angle(SnapRotation(t.rotation, s.rotationSnapDegrees), t.rotation) > 1e-3f) return true;
             if ((t.lossyScale - Vector3.one).sqrMagnitude > 1e-4f) return true;
-            return (SnapBrushPosition(brush, t.position, brush.size, t.rotation, grid) - t.position).sqrMagnitude > kEpsilon * kEpsilon;
+            return Level(SnapBrushPosition(brush, t.position, brush.size, t.rotation, grid) - t.position).sqrMagnitude > kEpsilon * kEpsilon;
         }
 
         /// <summary>An ancestor that rotates by other than 90 degrees or scales makes the grid meaningless for its brushes.</summary>

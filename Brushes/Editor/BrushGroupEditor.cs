@@ -127,6 +127,12 @@ namespace CsgBrush.Editor
                 serializedObject.ApplyModifiedProperties();
                 foreach (var t in targets) SetMoving((BrushGroup)t, ((BrushGroup)t).moving);
             }
+            using (new EditorGUI.DisabledScope(movingProp.boolValue)) // a moving group's texture moves with it
+            {
+                EditorGUI.BeginChangeCheck();
+                EditorGUILayout.PropertyField(serializedObject.FindProperty(nameof(BrushGroup.worldTextures)));
+                if (EditorGUI.EndChangeCheck()) { serializedObject.ApplyModifiedProperties(); foreach (var t in targets) BrushCsg.MarkDirty((BrushGroup)t); }
+            }
             bool unsaved = false;
             foreach (var t in targets)
             {

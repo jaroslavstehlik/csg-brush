@@ -201,6 +201,7 @@ namespace CsgBrush.Tests
             BrushSettings.instance.snapToGrid = false;
             var group = new GameObject("Group").AddComponent<BrushGroup>();
             group.transform.position = new Vector3(184.47f, 2f, -147.73f); // off the grid: the brushes' coordinates in it are odd
+            group.worldTextures = false; // the odd coordinates are what this is about
             s_Parent = group.transform;
             Make("A", BrushOperation.Add, V(184.5f, 2f, -147.5f), new Quaternion(0f, 0f, 0f, 1f), V(5.00000238f, 4f, 3.00000143f));
             Make("A (2)", BrushOperation.Add, V(182.5f, 2f, -141f), new Quaternion(0f, 0f, 0f, 1f), V(5f, 4f, 6f));

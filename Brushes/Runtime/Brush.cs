@@ -160,6 +160,9 @@ namespace CsgBrush
         [Tooltip("Spiral stairs: the underside slopes instead of stepping.")]
         public bool slopedCeiling;
 
+        [Tooltip("Stairs: their ends meet the floors they stand on and lead to; the steps share the exact height.")]
+        public bool snapToFloors = true;
+
         [Tooltip("Applied to every face. Dropping a material onto the brush in the Scene view sets it too.")]
         public Material material;
         [Tooltip("Subtract only: the faces it cuts take this brush's material, or the material of the solid they were cut from.")]

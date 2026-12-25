@@ -61,6 +61,7 @@ To keep furniture or other objects a set distance from the wall, set **Offset** 
 | **Face** | Where on the wall the object is: on its **Outside** face, **Centered** in it, or on its **Inside** face, as a Floor Plan's **Side**. Doors and windows don't have this property, because they always cut through the wall. |
 | **Offset** | The distance from the wall face to the object's pivot, out of the wall, in metres. Doors and windows don't have this property. |
 | **Rotation** | The object's rotation relative to the wall, in degrees. At 0, 0, 0 its front (+Z) faces out of the wall and up is up. Doors and windows don't have this property. |
+| **Snap To Grid** | When you move the object, its place along the wall and its height snap to the grid. A door or window snaps by its side and its bottom. The offset doesn't snap. Enabled by default. |
 | **Turn around** | Turns the object 180 degrees about the wall's up axis. |
 
 Brushes that an anchored object carries don't snap to the grid, so they stay aligned with walls at any angle.

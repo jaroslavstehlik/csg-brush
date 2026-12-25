@@ -468,6 +468,7 @@ namespace CsgBrush.Editor
                 int meshKey = 17 * 31 + MeshFormat;
                 for (int i = 0; i < job.pieceKeys.Count; i++) { var pr = job.records[job.pieceRecord[i]]; meshKey = meshKey * 31 + job.pieceKeys[i].GetHashCode(); var mat = pr.brush.material; if (mat == null) mat = DefaultMaterial(); meshKey = meshKey * 31 + MaterialKey(mat); meshKey = meshKey * 31 + pr.layer; meshKey = meshKey * 31 + StaticFlags(pr.brush);
                     foreach (int c in job.pieceCutters[i]) { var cb = job.records[c].brush; var cm = cb.material; meshKey = meshKey * 31 + MaterialKey(cm != null ? cm : DefaultMaterial()); meshKey = meshKey * 31 + (int)cb.cutFaces; } } // static flags: which mesh its triangles go to; carved faces take the cutter's material, or the cut solid's
+                if (TextureSpace(model) is Matrix4x4 space) meshKey = meshKey * 31 + SpaceKey(space); // only then: other groups keep their saved meshes
                 job.meshKey = meshKey;
             }
             bool anyMesh = false; foreach (var t in MeshObjects(model)) if (t.TryGetComponent<MeshFilter>(out var mf) && mf.sharedMesh != null) { anyMesh = true; break; }
@@ -1021,7 +1022,7 @@ namespace CsgBrush.Editor
             public ManifoldSolid.MeshData data;        // their union, read back
             public Dictionary<int, Brush> sources;     // solid id (triangleSource) to brush, cutters included: whose material a triangle takes
             // the Unity arrays, built on the main thread; valid while every source brush has the material and static flags it had then
-            public Material[] convertedWith; public int[] convertedFlags, convertedCutFaces; public Material convertedDefault; public int convertedDefaultFlags;
+            public Material[] convertedWith; public int[] convertedFlags, convertedCutFaces; public Material convertedDefault; public int convertedDefaultFlags; public Matrix4x4 convertedTextures;
             public List<Part> parts;
         }
 
@@ -1074,10 +1075,10 @@ namespace CsgBrush.Editor
         /// submesh each), vertices by (position, source brush, face), every one with its face's normal. A face made by a cut takes the flags of the brush it
         /// was cut into, so a doorway's sides light like the wall around them.
         /// </summary>
-        static void Convert(Island island, Material fallback, int defaultFlags, Matrix4x4 worldToModel)
+        static void Convert(Island island, Material fallback, int defaultFlags, Matrix4x4 worldToModel, Matrix4x4 textures)
         {
             var data = island.data;
-            island.parts = new List<Part>();
+            island.parts = new List<Part>(); island.convertedTextures = textures;
             var used = new List<Material>(); var usedFlags = new List<int>(); var usedCutFaces = new List<int>();
             foreach (var b in island.sources.Values) { used.Add(b != null ? b.material : null); usedFlags.Add(b != null ? StaticFlags(b) : 0); usedCutFaces.Add(b != null ? (int)b.cutFaces : 0); }
             island.convertedWith = used.ToArray(); island.convertedFlags = usedFlags.ToArray(); island.convertedCutFaces = usedCutFaces.ToArray(); island.convertedDefault = fallback; island.convertedDefaultFlags = defaultFlags;
@@ -1136,8 +1137,10 @@ namespace CsgBrush.Editor
                 if (!part.materialIndex.TryGetValue(mat, out int mi)) { mi = part.materials.Count; part.materials.Add(mat); part.materialIndex[mat] = mi; part.triangles.Add(new List<int>()); part.triangleBrush.Add(new List<Brush>()); }
                 part.triangleBrush[mi].Add(brush);
                 // planar UVs on the dominant axis plane, one texture per metre
-                float ax = Mathf.Abs(n.x), ay = Mathf.Abs(n.y), az = Mathf.Abs(n.z);
-                Vector2 UV(Vector3 p) => ax >= ay && ax >= az ? new Vector2(p.z, p.y) : ay >= az ? new Vector2(p.x, p.z) : new Vector2(p.x, p.y);
+                var facing = textures.MultiplyVector(n);
+                float ax = Mathf.Abs(facing.x), ay = Mathf.Abs(facing.y), az = Mathf.Abs(facing.z);
+                Vector2 UV(Vector3 own) { var p = textures.MultiplyPoint3x4(own); return Planar(p); }
+                Vector2 Planar(Vector3 p) => ax >= ay && ax >= az ? new Vector2(p.z, p.y) : ay >= az ? new Vector2(p.x, p.z) : new Vector2(p.x, p.y);
                 int fkey = byFace ? faceOf[tri] : -1 - tri; // a triangle with its own normal has its own vertices
                 foreach (var p in new[] { a, b, c })
                 {
@@ -1152,11 +1155,49 @@ namespace CsgBrush.Editor
             }
         }
 
+        /// <summary>
+        /// The space a group's textures are laid out in, when it isn't the group's own: the world, for a group with World
+        /// Textures on. Null for its own: a moving group, one in a prefab (its instances share a mesh), one turned off the
+        /// axes (its walls would stretch the texture) or scaled, and one that sits at the origin, where the two are the same.
+        /// </summary>
+        static Matrix4x4? TextureSpace(BrushGroup model)
+        {
+            if (model == null || !model.worldTextures || model.moving || model.isDefault) return null;
+            var t = model.transform;
+            if ((t.position.sqrMagnitude < 1e-10f && Quaternion.Angle(t.rotation, Quaternion.identity) < 1e-3f) || !BrushSnap.IsAxisAligned(t.rotation) || (t.lossyScale - Vector3.one).sqrMagnitude > 1e-8f) return null;
+            if (IsInPrefabContext(model.gameObject) || PrefabUtility.IsPartOfAnyPrefab(model) || EditorSceneManager.IsPreviewScene(model.gameObject.scene)) return null;
+            return t.localToWorldMatrix;
+        }
+
+        static int SpaceKey(Matrix4x4 m) { unchecked { int h = 5; for (int i = 0; i < 16; i++) h = h * 31 + Mathf.RoundToInt(m[i] * 1e4f); return h; } }
+
+        static readonly Dictionary<BrushGroup, Matrix4x4> s_TextureSpaces = new Dictionary<BrushGroup, Matrix4x4>();
+
+        /// <summary>A group with World Textures was moved, by hand, by its parent or by an undo: its textures are laid out again.</summary>
+        public static void CheckTextureSpaces()
+        {
+            if (s_ByModel == null) return;
+            foreach (var model in s_ByModel.Keys)
+            {
+                if (model == null || !model.worldTextures) continue;
+                var now = model.transform.localToWorldMatrix;
+                if (s_TextureSpaces.TryGetValue(model, out var last) && last == now) continue;
+                bool known = s_TextureSpaces.ContainsKey(model);
+                s_TextureSpaces[model] = now;
+                if (known) (s_Moved ??= new List<BrushGroup>()).Add(model);
+            }
+            if (s_Moved == null) return;
+            foreach (var model in s_Moved) MarkDirty(model);
+            s_Moved = null;
+        }
+        static List<BrushGroup> s_Moved;
+
         /// <summary>A brush's static flags: what its render triangles and its collider pieces get.</summary>
         static int StaticFlags(Brush brush) => (int)GameObjectUtility.GetStaticEditorFlags(brush.gameObject);
 
-        static bool StillConverted(Island island, Material fallback, int defaultFlags)
+        static bool StillConverted(Island island, Material fallback, int defaultFlags, Matrix4x4 textures)
         {
+            if (island.convertedTextures != textures) return false;
             if (island.parts == null || !ReferenceEquals(island.convertedDefault, fallback) || island.convertedDefaultFlags != defaultFlags) return false;
             int i = 0;
             foreach (var b in island.sources.Values)
@@ -1180,10 +1221,11 @@ namespace CsgBrush.Editor
             var fallback = DefaultMaterial();
             int defaultFlags = (int)BrushSettings.instance.defaultModelStaticFlags;
             var worldToModel = model.transform.worldToLocalMatrix;
+            var textures = TextureSpace(model) ?? Matrix4x4.identity;
             var byFlags = new SortedDictionary<int, List<Part>>();
             foreach (var island in islands)
             {
-                if (!StillConverted(island, fallback, defaultFlags)) Convert(island, fallback, defaultFlags, worldToModel);
+                if (!StillConverted(island, fallback, defaultFlags, textures)) Convert(island, fallback, defaultFlags, worldToModel, textures);
                 foreach (var part in island.parts) { if (!byFlags.TryGetValue(part.flags, out var list)) byFlags[part.flags] = list = new List<Part>(); list.Add(part); }
             }
             var written = new List<Transform>();

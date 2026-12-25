@@ -82,6 +82,7 @@ With **Snap to grid** on in the **Brushes** overlay (the default), brushes stay 
 * A brush's size is a multiple of the grid step.
 * Its rotation snaps to fixed angles.
 * It has no scale.
+* Stairs with **Snap to floors** on take their height from the floors they join (see [Join two floors](#join-two-floors)).
 
 When you move or resize a brush, its **Grid snap** setting decides what goes onto the grid:
 
@@ -236,6 +237,14 @@ You set the step height and draw the total height. The number of steps is the he
 * **Curved Stairs** and **Spiral Stairs** use Unreal's parameters: inner radius, step width, step height, angle of the curve or steps per 360 degrees, add to first step, and counter clockwise. Spiral stairs also have step thickness, sloped floor, and sloped ceiling. You set a height instead of a number of steps, and the brush's size follows from the parameters.
 
 Linear and curved stairs stand on solid support down to the floor. Turn off **Support under steps** for open steps, each a slab of **Step thickness**. Set it on the brush, or in the **Brushes** overlay for new stairs.
+
+#### Join two floors
+
+With **Snap to floors** on (the default) and **Snap to grid** on, stairs you draw, move, or resize end exactly at the floors they join, even when a floor isn't at a grid height. The steps share the exact height, so each may be slightly higher or lower than the step height you set. When you edit or move a floor plan, the stairs that end near its floor follow it.
+
+Stairs find floors within 0.25 m of their ends, or half a grid step if that's more. To set the height yourself, turn off **Snap to floors** in the Brush Inspector.
+
+To open the floor above, click **Cut opening above**. It adds a subtract brush named Stairwell after the floor in the Hierarchy, from where the headroom drops below 2 m. If you move the stairs, move the Stairwell too.
 
 Each step is a closed block with its own convex collider. A sloped spiral's collider is the hull of each twisted block, so use more steps per turn for a smoother ramp.
 

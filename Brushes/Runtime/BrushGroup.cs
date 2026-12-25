@@ -33,6 +33,16 @@ namespace CsgBrush
         [Tooltip("Built once and moved as a whole at runtime (a lift, a drawbridge): its brushes are not static.")]
         public bool moving;
 
+        /// <summary>
+        /// Textures line up with the world, so with the brushes around the group, wherever the group is. Not for a moving group
+        /// or one in a prefab, whose texture moves with it, nor for one turned off the axes.
+        /// </summary>
+        [Tooltip("Textures line up with the world grid wherever the group is.")]
+        public bool worldTextures;
+
+        /// <summary>On for a group made from now on; one saved before keeps its textures where they are.</summary>
+        void Reset() => worldTextures = true;
+
         /// <summary>The Blender file the group was last saved to (Save to Blender), relative to the project when inside it.</summary>
         [HideInInspector] public string blenderFile = "";
 

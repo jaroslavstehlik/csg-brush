@@ -37,6 +37,9 @@ namespace CsgBrush.Editor
         /// <summary>After a generator's brushes are up to date, changed or not (a floor plan places its doors then).</summary>
         public static event System.Action<BrushGenerator> Updated;
 
+        /// <summary>After an edit changed what a generator makes; not after an undo, a load or an unchanged update.</summary>
+        public static event System.Action<BrushGenerator> Rebuilt;
+
         public static void MarkAllDirty()
         {
             var active = BrushGenerator.Active;
@@ -64,11 +67,12 @@ namespace CsgBrush.Editor
             int key = g.Key();
             if (!force && key == g.generatedKey && Intact(g))
             {
-                foreach (var b in g.generated) if (SyncObject(g, b)) { BrushCsg.MarkDirty(b); RecordOverrides(b.gameObject); } // layer, tag or static flags of the generator changed
+                foreach (var b in g.generated) if (SyncObject(g, b)) { BrushCsg.MarkDirty(b); RecordOverrides(b, b.gameObject); } // layer, tag or static flags of the generator changed
                 ApplyVisibility(g);
                 Updated?.Invoke(g);
                 return;
             }
+            bool edited = key != g.generatedKey;
             s_Specs.Clear();
             g.Describe(s_Specs);
             var container = Container(g, true);
@@ -100,6 +104,7 @@ namespace CsgBrush.Editor
             BrushCsg.InvalidateGrouping();
             ApplyVisibility(g);
             Updated?.Invoke(g);
+            if (!force && edited) Rebuilt?.Invoke(g);
         }
 
         /// <summary>
@@ -132,7 +137,7 @@ namespace CsgBrush.Editor
             return changed || shape;
         }
 
-        /// <summary>The generator object's layer, tag and static flags onto a brush (what its pieces and meshes take). True when any changed.</summary>
+        /// <summary>The generator object's layer, tag and static flags, and its physics material, onto a brush (what its pieces and meshes take). True when any changed.</summary>
         static bool SyncObject(BrushGenerator g, Brush brush)
         {
             if (brush == null) return false;
@@ -141,6 +146,7 @@ namespace CsgBrush.Editor
             if (!go.CompareTag(g.gameObject.tag)) { go.tag = g.gameObject.tag; changed = true; }
             var flags = GameObjectUtility.GetStaticEditorFlags(g.gameObject);
             if (GameObjectUtility.GetStaticEditorFlags(go) != flags) { GameObjectUtility.SetStaticEditorFlags(go, flags); changed = true; }
+            if (!ReferenceEquals(brush.physicsMaterial, g.BrushPhysicsMaterial) && brush.physicsMaterial != g.BrushPhysicsMaterial) { brush.physicsMaterial = g.BrushPhysicsMaterial; changed = true; }
             if (changed) BrushCache.Forget(brush);
             return changed;
         }

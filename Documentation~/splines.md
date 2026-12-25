@@ -57,6 +57,7 @@ To curve the path, select points and press **S**, or click **Smooth**. Smooth po
 | **Ends** | What the path's ends are.<br/>&#8226; **Open**: The inside of a hollow profile is open.<br/>&#8226; **Closed**: Capped by the wall thickness.<br/>&#8226; **Rounded**: Half a ball for a **Circle**, half a disc for a **Rectangle**, closed. |
 | **Orientation** | How the profile turns along the path.<br/>&#8226; **Follow**: The profile turns with the path without twisting. This is the default.<br/>&#8226; **Upright**: The top of the profile stays up. |
 | **Material** | The material of every piece. When empty, pieces use the project's default material. |
+| **Physics Material** | The physics material of every collider of the spline. |
 | **Override tolerance** | Uses its own curve tolerance instead of the project's **Curve tolerance** (**Project Settings** > **Brushes**). |
 | **Tolerance (m)** | How far the straight pieces of its curves may stray from the true curve. Visible when **Override tolerance** is enabled. |
 | **Path** | The number of points and links. This value is read-only. |

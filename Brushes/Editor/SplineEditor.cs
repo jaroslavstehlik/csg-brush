@@ -30,6 +30,7 @@ namespace CsgBrush.Editor
             EditorGUILayout.PropertyField(serializedObject.FindProperty("ends"));
             EditorGUILayout.PropertyField(serializedObject.FindProperty("orientation"));
             EditorGUILayout.PropertyField(serializedObject.FindProperty("material"));
+            EditorGUILayout.PropertyField(serializedObject.FindProperty("physicsMaterial"));
             serializedObject.ApplyModifiedProperties();
             PointGraphGUI.Tolerance(serializedObject);
 

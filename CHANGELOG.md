@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Stairs meet the floors they join: Snap to floors (Brush Inspector, on by default) ends linear, curved and spiral
+  stairs exactly at the floor under them and the floor above, whatever the grid, and the steps share the height. They
+  follow when the floor plan above is edited or moved. Cut opening above cuts the floor over a flight.
+- Floor Plan: a plan moved by hand snaps to the grid or to the top of the storey below (Snap To Grid, on by default).
+- Floor Plan: Flush Walls: an inside wall that runs on from an outside wall shares its room face, whatever the
+  thickness of either, instead of leaving a step. On for new plans; saved plans keep their walls.
+- Wall Anchor: moved objects land on the world's grid lines along a straight wall, and their height snaps too; doors and
+  windows snap by their side and bottom (Snap To Grid, on by default).
+- Fixed: a door or window on a curved wall left part of the wall standing in it; the cut is now as deep as the wall
+  bends across the opening.
+- Brush Group: World Textures lines textures up with the world wherever the group is (on for new groups).
+- Spline and Floor Plan: Physics Material.
 - Fixed: Save to Blender crashed Blender 5.x (EXCEPTION_ACCESS_VIOLATION while setting custom normals) for groups
   with lightmap UVs: the lightmap unwrap welds vertices, leaving collapsed triangles with a corner twice, which Blender
   5's custom normals do not survive. Triangles of no area (a corner twice, or the same three corners again) are left out.

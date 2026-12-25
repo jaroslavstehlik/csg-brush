@@ -30,6 +30,9 @@ namespace CsgBrush
         /// <summary><see cref="Key"/> of the data the brushes were made from.</summary>
         [HideInInspector] public int generatedKey;
 
+        /// <summary>What the colliders of every brush it makes get; null for none.</summary>
+        public virtual PhysicsMaterial BrushPhysicsMaterial => null;
+
         /// <summary>A hash of everything the brushes depend on: equal keys, equal brushes.</summary>
         public abstract int Key();
 

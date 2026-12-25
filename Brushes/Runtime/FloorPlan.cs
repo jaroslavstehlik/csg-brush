@@ -52,6 +52,7 @@ namespace CsgBrush
         [Tooltip("Thickness of walls between rooms and of free-standing walls, metres.")] public float interiorWallThickness = 0.1f;
         [Tooltip("Metres.")] public float wallHeight = 3f;
         [Tooltip("Where outside walls stand relative to the drawn line; other walls are centred on it.")] public Side side = Side.Outside;
+        [Tooltip("Walls in one straight line share a flush face, whatever their thickness.")] public bool flushWalls;
         [Tooltip("Empty uses the project's default material.")] public Material wallMaterial;
 
         [Header("Floors and ceilings")]
@@ -61,6 +62,14 @@ namespace CsgBrush
         [Tooltip("Rooms get a ceiling slab unless set otherwise per room.")] public bool ceiling;
         [Tooltip("Metres, up from the top of the walls.")] public float ceilingThickness = 0.2f;
         [Tooltip("Empty uses the project's default material.")] public Material ceilingMaterial;
+
+        [Header("Placement and physics")]
+        [Tooltip("Moving the plan snaps it to the grid and to the storey below it.")] public bool snapToGrid = true;
+        [Tooltip("Friction and bounce of its colliders.")] public PhysicsMaterial physicsMaterial;
+        public override PhysicsMaterial BrushPhysicsMaterial => physicsMaterial;
+
+        /// <summary>A plan made from now on has flush walls; one saved before keeps the walls it was drawn with.</summary>
+        void Reset() => flushWalls = true;
 
         // ------------------------------------------------------------------ points and walls
 
@@ -183,6 +192,7 @@ namespace CsgBrush
                 h = h * 31 + Mathf.RoundToInt(interiorWallThickness * 1e5f);
                 h = h * 31 + Mathf.RoundToInt(wallHeight * 1e5f);
                 h = h * 31 + (int)side;
+                if (flushWalls) h = h * 31 + 71; // only when on: plans saved before it keep their key
                 h = h * 31 + (floor ? 1 : 0); h = h * 31 + Mathf.RoundToInt(floorThickness * 1e5f);
                 h = h * 31 + (ceiling ? 1 : 0); h = h * 31 + Mathf.RoundToInt(ceilingThickness * 1e5f);
                 h = h * 31 + (wallMaterial != null ? wallMaterial.GetHashCode() : 0);
@@ -404,6 +414,8 @@ namespace CsgBrush
                 }
             }
 
+            if (flushWalls) AlignRuns(an);
+
             // the walls as the user drew them, each standing as its longest piece does
             for (int i = 0; i < walls.Count; i++)
             {
@@ -441,6 +453,75 @@ namespace CsgBrush
             }
             return an;
         }
+
+        /// <summary>
+        /// Walls that run on in one line join face to face whatever their thickness: an inside wall that continues an outside
+        /// one stands against the line of that wall's room face instead of about its own middle, along the whole run, so the
+        /// wall seen from the room is one plane. A run between outside walls that disagree follows the longer ones. A run of
+        /// inside walls alone stays centred.
+        /// </summary>
+        void AlignRuns(Analysis an)
+        {
+            // each piece's straightest neighbour at each end, when both agree: the wall goes on there
+            int n = an.pieces.Count;
+            var next = new int[n * 2]; for (int i = 0; i < next.Length; i++) next[i] = -1; // by end: 2p at a, 2p + 1 at b; the end it goes on at
+            Vector2 Away(int end) { var pc = an.pieces[end >> 1]; var d = (pc.b - pc.a).normalized; return (end & 1) == 0 ? d : -d; }
+            foreach (var node in an.nodes)
+            {
+                int k = node.ends.Count;
+                int Best(int i)
+                {
+                    int e = node.ends[i].piece << 1 | (node.ends[i].atStart ? 0 : 1); int best = -1; float straight = -StraightCos;
+                    for (int j = 0; j < k; j++)
+                    {
+                        if (j == i) continue;
+                        float dot = Vector2.Dot(Away(e), Away(node.ends[j].piece << 1 | (node.ends[j].atStart ? 0 : 1)));
+                        if (dot < straight) { straight = dot; best = j; }
+                    }
+                    return best;
+                }
+                for (int i = 0; i < k; i++)
+                {
+                    int j = Best(i);
+                    if (j < 0 || Best(j) != i) continue;
+                    next[node.ends[i].piece << 1 | (node.ends[i].atStart ? 0 : 1)] = node.ends[j].piece << 1 | (node.ends[j].atStart ? 0 : 1);
+                }
+            }
+            var done = new bool[n];
+            var run = new List<(int piece, bool forward)>();
+            for (int p = 0; p < n; p++)
+            {
+                if (done[p]) continue;
+                // back to where the run starts (or once around a ring), then along it
+                int start = p << 1; // walking out at b, having come in at a
+                for (int guard = 0; guard < n && next[start] >= 0; guard++) { int before = next[start] ^ 1; if (before >> 1 == p) break; start = before; }
+                run.Clear();
+                for (int enter = start; enter >= 0 && !done[enter >> 1]; enter = next[enter ^ 1]) { done[enter >> 1] = true; run.Add((enter >> 1, (enter & 1) == 0)); }
+                // the outside walls' room faces, as (offset, which way the wall stands from it) along the run's right normal
+                float right = 0f, left = 0f, rightFace = 0f, leftFace = 0f; bool inside = false;
+                foreach (var (piece, forward) in run)
+                {
+                    var pc = an.pieces[piece];
+                    if (!pc.exterior) { inside = true; continue; }
+                    float length = (pc.b - pc.a).magnitude;
+                    bool standsRight = pc.outsideRight == forward;
+                    float face = pc.outsideRight ? pc.lo : pc.hi; if (!forward) face = -face;
+                    if (standsRight) { if (right == 0f) rightFace = face; right += length; } else { if (left == 0f) leftFace = face; left += length; }
+                }
+                if (!inside || (right == 0f && left == 0f)) continue;
+                bool toRight = right >= left; float at = toRight ? rightFace : leftFace;
+                foreach (var (piece, forward) in run)
+                {
+                    var pc = an.pieces[piece];
+                    if (pc.exterior) continue;
+                    float t = pc.hi - pc.lo, lo = toRight ? at : at - t, hi = lo + t;
+                    if (forward) { pc.lo = lo; pc.hi = hi; } else { pc.lo = -hi; pc.hi = -lo; }
+                }
+            }
+        }
+
+        /// <summary>Walls turning less than this (20 degrees, as its cosine) at a point run on: a curve's pieces, a slight bend.</summary>
+        const float StraightCos = 0.94f;
 
         /// <summary>The faces the walls enclose: walk every wall side keeping the room on the left; counter-clockwise loops are rooms.</summary>
         void FindRooms(Analysis an)
@@ -641,7 +722,7 @@ namespace CsgBrush
                 from[i] = forward ? pc.a : pc.b;
                 dir[i] = forward ? (pc.b - pc.a).normalized : (pc.a - pc.b).normalized;
                 // the room is on the left; the far face of an outside wall is on the right
-                off[i] = pc.exterior ? (forward ? pc.hi : -pc.lo) : 0f;
+                off[i] = pc.exterior ? (forward ? pc.hi : -pc.lo) : (forward ? 0.5f : -0.5f) * (pc.lo + pc.hi); // the middle: 0 for a centred wall
             }
             var outline = new Vector2[n];
             for (int i = 0; i < n; i++)

@@ -36,6 +36,7 @@ namespace CsgBrush.Editor
                 FaceField(serializedObject.FindProperty(nameof(WallAnchor.face)));
                 EditorGUILayout.PropertyField(serializedObject.FindProperty(nameof(WallAnchor.offset)));
             }
+            EditorGUILayout.PropertyField(serializedObject.FindProperty(nameof(WallAnchor.snapToGrid)));
             serializedObject.ApplyModifiedProperties();
             if (!opening) RotationField();
         }

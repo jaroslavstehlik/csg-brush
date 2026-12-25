@@ -43,7 +43,8 @@ To continue drawing an existing Floor Plan, select it and click **Draw** in the 
 | **Wall Thickness** | The thickness of outside walls, in metres. This value doesn't snap to the grid. |
 | **Interior Wall Thickness** | The thickness of walls between rooms and of free-standing walls, in metres. |
 | **Wall Height** | The height of every wall, in metres. |
-| **Side** | Where outside walls stand relative to the drawn line. Interior and free-standing walls are always centred on it.<br/>&#8226; **Outside**: Outside walls stand outside the line, so the line is the inner face of the rooms. This is the default.<br/>&#8226; **Centered**: Outside walls are centred on the line.<br/>&#8226; **Inside**: Outside walls stand inside the line. |
+| **Side** | Where outside walls stand relative to the drawn line. Interior and free-standing walls are centred on it, except where **Flush Walls** lines them up with an outside wall.<br/>&#8226; **Outside**: Outside walls stand outside the line, so the line is the inner face of the rooms. This is the default.<br/>&#8226; **Centered**: Outside walls are centred on the line.<br/>&#8226; **Inside**: Outside walls stand inside the line. |
+| **Flush Walls** | Where an outside wall runs on in a straight line as an inside wall, the two share the face of the room, whatever their thickness. When disabled, inside walls are always centred on their line. Enabled for new plans; plans made before this setting keep it disabled. |
 | **Wall Material** | The material of every wall. When empty, walls use the project's default material. |
 | **Floor** | Rooms get a floor slab unless a room is set otherwise. Enabled by default. |
 | **Floor Thickness** | The thickness of the floors, in metres, measured down from the bottom of the walls. |
@@ -51,6 +52,8 @@ To continue drawing an existing Floor Plan, select it and click **Draw** in the 
 | **Ceiling** | Rooms get a ceiling slab unless a room is set otherwise. Disabled by default. |
 | **Ceiling Thickness** | The thickness of the ceilings, in metres, measured up from the top of the walls. |
 | **Ceiling Material** | The material of ceilings without one of their own. |
+| **Snap To Grid** | When you move the plan, it snaps to the grid, or to the top of the storey below it. Enabled by default. |
+| **Physics Material** | The physics material of every collider of the plan. |
 | **Override tolerance** | Uses its own curve tolerance instead of the project's **Curve tolerance** (**Project Settings** > **Brushes**). Disabled by default. |
 | **Tolerance (m)** | How far the straight pieces of its [curved walls](floor-plan-edit-mode.md#curve-walls) may stray from the true curve. Visible when **Override tolerance** is enabled. |
 | **Plan** | The number of points, walls and rooms. This value is read-only. |

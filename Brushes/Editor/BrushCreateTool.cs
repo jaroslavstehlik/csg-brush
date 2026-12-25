@@ -531,6 +531,7 @@ namespace CsgBrush.Editor
             if (brush.SupportsHollow && s.Working.newHollow) { brush.hollow = true; brush.wallThickness = wall; }
             brush.gameObject.layer = s.newLayer; // the layer picked in the Brushes overlay (its CSG layer: it is combined with that layer's brushes)
             if (Operation != BrushOperation.Add) BrushApi.SetOperation(brush, Operation);
+            if (FloorSnap.Applies(brush)) { BrushSnap.SnapOnce(brush); BrushSnap.Snap(brush); } // its steps are known now: their ends meet the floors
             BrushSync.Ensure(brush);
             if (wallPlan != null) WallAnchors.Attach(brush.gameObject, wallPlan, true); // as drawn: its height out of the wall
             Undo.CollapseUndoOperations(group);

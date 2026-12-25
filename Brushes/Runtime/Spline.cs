@@ -44,6 +44,8 @@ namespace CsgBrush
         [Tooltip("Whether the path's ends are open, capped or rounded.")] public Ends ends = Ends.Open;
         [Tooltip("How the profile turns along the path.")] public Orientation orientation = Orientation.Follow;
         [Tooltip("Empty uses the project's default material.")] public Material material;
+        [Tooltip("Friction and bounce of its colliders.")] public PhysicsMaterial physicsMaterial;
+        public override PhysicsMaterial BrushPhysicsMaterial => physicsMaterial;
 
         public override bool Flat => false;
 
